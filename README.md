@@ -1,0 +1,65 @@
+# seo-check
+
+Soát SEO một website theo tài liệu Google Search Central: crawl như Googlebot (HTML gốc), chấm điểm theo nhóm, liệt kê việc cần sửa kèm link tài liệu. Có CLI tương tác và web UI chạy local.
+
+## Cài
+
+```bash
+cd ~/seo-check && pnpm install && pnpm build      # build web UI vào dist/web
+ln -sf ~/seo-check/bin/seo-check.mjs ~/.local/bin/seo-check
+```
+
+Cần Node ≥ 20.
+
+## Dùng
+
+```bash
+seo-check                          # tương tác: nhập URL → chọn phạm vi/tuỳ chọn → menu xem kết quả
+seo-check https://example.com      # kiểm cả site (60 trang + 20 URL mẫu từ sitemap), in báo cáo
+seo-check page https://example.com/gia   # một trang: SERP preview, heading, vấn đề
+seo-check redirect example.com     # 4 biến thể http/https × www có về một URL không
+seo-check web                      # web UI ở http://127.0.0.1:4321
+seo-check history [host]           # các lần đã kiểm
+seo-check rules                    # danh sách luật
+```
+
+Tuỳ chọn hay dùng: `--max-pages=150`, `--psi` (Core Web Vitals qua PageSpeed Insights, đặt `PAGESPEED_API_KEY` để có quota), `--keyword="…"`, `--ua=googlebot`, `--skip=id,nhóm`, `--ignore-url=<regex>`, `--md=báo-cáo.md`, `--json`, `--fail-on=error` (CI), `--no-save`.
+
+- Mỗi lần kiểm được lưu ở `~/.local/state/seo-check/<host>/` (đổi bằng `SEO_CHECK_HOME`); lần sau tự so với lần trước: điểm tăng/giảm, luật đã hết, luật mới.
+- `.seo-check.json` ở thư mục hiện tại đặt mặc định: `{ "url", "maxPages", "skip", "ignoreUrls", "psi", "keyword" }`.
+
+## Điểm và nhóm
+
+| Nhóm | Gồm |
+|---|---|
+| Thông tin meta | title, description (độ rộng pixel desktop/mobile), Open Graph, favicon, site name |
+| Lập chỉ mục | canonical, noindex, trùng lặp, soft 404 |
+| Máy chủ & crawl | HTTP, redirect, HTTPS, robots.txt, sitemap, nén, charset, dung lượng HTML |
+| Cấu trúc trang & link | link nội bộ, anchor, độ sâu, URL |
+| Chất lượng trang | heading, ảnh alt, viewport, nội dung giả, lỗi PHP lộ ra |
+| Đa ngôn ngữ | hreflang, lang |
+| Dữ liệu có cấu trúc | JSON-LD hợp lệ, thuộc tính bắt buộc, loại đã bị Google bỏ |
+| Hiệu năng | Core Web Vitals (CrUX), Lighthouse, ảnh lazy/kích thước |
+
+- Mức: Lỗi (trọng số 10) › Cảnh báo (4) › Gợi ý (1); ảnh hưởng = trọng số × (0.4 + 0.6 × tỉ lệ trang dính). Điểm = 100 − Σ ảnh hưởng. Dải: ≥ 80 tốt, 40–79 cần cải thiện, < 40 kém.
+- Điểm là heuristic của tool, không phải số liệu Google. Luật nào Google không đưa ngưỡng thì ghi "heuristic" và để mức Gợi ý.
+- Không chấm những thứ Google nói không dùng: số từ tối thiểu, số/thứ tự heading, mật độ từ khoá, meta keywords, `priority`/`changefreq`, `rel=next/prev`, llms.txt.
+
+## Cấu trúc
+
+| Thư mục | Vai trò |
+|---|---|
+| `src/core/` | lõi, không phụ thuộc Node (chạy được trong Worker): `http` fetch + chuỗi redirect, `robots`, `sitemap`, `parse` (HTML → dữ liệu trang), `crawl`, `rules/` (luật + structured data), `serp` (độ rộng pixel), `keyword`, `psi`, `report` (điểm, nhóm, so sánh, markdown), `audit` (điều phối, trả báo cáo JSON) |
+| `src/node/history.mjs` | lưu/đọc lịch sử trên đĩa |
+| `src/cli/` | text output, chế độ tương tác (`@clack/prompts`), mở web |
+| `src/server/` | HTTP server: `POST /api/audit` (NDJSON tiến độ + báo cáo), `/api/history…`, `.md`, phục vụ `dist/web` |
+| `web/` | web UI: React 19 + Vite + Tailwind v4 + shadcn (base-ui) |
+
+## Phát triển
+
+```bash
+pnpm dev      # API ở :4320 (tự reload) + Vite ở :5180 (proxy /api)
+pnpm check    # oxlint + tsc + vite build
+```
+
+Thêm luật: `src/core/rules/index.mjs`, mẫu `rule(id, cat, sev, title, fix, docUrl, (ctx) => findings)`; `ctx.indexable` là trang 200 không noindex và canonical tự trỏ, `ctx.lookup(url)` lấy trang đã crawl/probe. Chỉ thêm luật có căn cứ trong tài liệu Google.

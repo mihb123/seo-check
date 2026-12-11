@@ -1,0 +1,105 @@
+export type Severity = "error" | "warning" | "info";
+export type Rate = "ok" | "edge" | "short" | "long" | "missing";
+
+export type Finding = { url: string; detail: string };
+
+export type Rule = {
+  id: string;
+  cat: string;
+  group: string;
+  sev: Severity;
+  title: string;
+  fix: string;
+  doc: string;
+  heuristic: boolean;
+  impact: number;
+  count: number;
+  findings: Finding[];
+};
+
+export type Group = { id: string; label: string; hint: string; score: number; issues: number };
+
+type SerpView = { titleShown: string; titleRate: Rate; descShown: string; descRate: Rate };
+type Limit = { fontSize: number; min: number; max: number };
+
+export type Serp = {
+  url: string;
+  crumbs: string;
+  title: string;
+  description: string;
+  titlePx: number;
+  descPx: number;
+  limits: Record<"desktop" | "mobile", { title: Limit; description: Limit }>;
+  desktop: SerpView;
+  mobile: SerpView;
+};
+
+export type PageSummary = {
+  url: string;
+  finalUrl: string;
+  status: number;
+  error: string | null;
+  redirect: number[];
+  depth: number | null;
+  ttfb: number;
+  bytes: number;
+  encoding: string | null;
+  indexable: boolean;
+  noindex: boolean;
+  canonical: string | null;
+  title: string | null;
+  description: string | null;
+  serp: Serp | null;
+  lang: string | null;
+  h1: string[];
+  headings: { level: number; text: string }[];
+  words: number;
+  images: { total: number; noAlt: number } | null;
+  links: { internal: number; external: number } | null;
+  hreflang: { lang: string; href: string }[];
+  schema: string[];
+  og: { title: string | null; description: string | null; image: string | null } | null;
+  resources: { css: number; js: number } | null;
+  issues: string[];
+};
+
+export type Report = {
+  version: number;
+  url: string;
+  host: string;
+  at: string;
+  ms: number;
+  options: { maxPages: number; sitemapSample: number; psi: boolean; keyword: string | null };
+  pagesCrawled: number;
+  pagesIndexable: number;
+  sitemapUrls: number;
+  score: number;
+  groups: Group[];
+  summary: Record<Severity, number>;
+  rules: Rule[];
+  passed: { id: string; title: string; group: string }[];
+  site: {
+    robots: { status: number; sitemaps: string[] };
+    sitemaps: { url: string; status: number; kind: string; count: number }[];
+    httpsRedirect: { status: number; chain: number[]; finalUrl: string } | null;
+    soft404: number;
+    favicon: { href: string; status: number; type: string; size: { w?: number; h?: number; svg?: boolean } | null }[];
+    canonical: string | null;
+  };
+  pages: PageSummary[];
+};
+
+export type Compare = {
+  at: string;
+  score: number;
+  delta: number;
+  fixed: { id: string; title: string; sev: Severity }[];
+  added: { id: string; title: string; sev: Severity }[];
+  changed: { id: string; title: string; from: number; to: number }[];
+};
+
+export type HistoryItem = { id: string; host: string; url: string; at: string; score: number; summary: Record<Severity, number>; pages: number };
+
+export type Progress = { phase: string; message: string; done?: number; total?: number; url?: string };
+
+export type AuditInput = { url: string; mode: "site" | "page"; maxPages: number; psi: boolean; keyword: string; ua: "default" | "googlebot" };
