@@ -2,10 +2,11 @@ import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { audit } from "../core/audit.mjs";
+import { audit, normalizeUrl } from "../core/audit.mjs";
 import { compare, toMarkdown } from "../core/report.mjs";
 import { RULES } from "../core/rules/index.mjs";
 import * as history from "../node/history.mjs";
+import { assertPublicUrl, blockPrivateNetworks } from "./guard.mjs";
 
 const ROOT = fileURLToPath(new URL("../../dist/web/", import.meta.url));
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2" };
@@ -43,12 +44,15 @@ function serveStatic(req, res) {
 
 export function startServer({ port = 4321, host = "127.0.0.1" } = {}) {
   let running = 0;
+  const guard = process.env.SEO_CHECK_BLOCK_PRIVATE === "1";
+  if (guard) blockPrivateNetworks();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host ?? "localhost"}`);
     try {
       if (url.pathname === "/api/audit" && req.method === "POST") {
         if (running >= MAX_RUNNING) return json(res, 429, { error: "Đang chạy tối đa 2 lượt kiểm tra, thử lại sau." });
         const body = await readBody(req);
+        if (guard) await assertPublicUrl(normalizeUrl(body.url));
         running++;
         res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" });
         const send = (obj) => res.write(`${JSON.stringify(obj)}\n`);

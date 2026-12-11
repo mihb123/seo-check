@@ -66,4 +66,4 @@ Thêm luật: `src/core/rules/index.mjs`, mẫu `rule(id, cat, sev, title, fix, 
 
 ## Deploy
 
-Push lên `main` → `.github/workflows/deploy.yml` chạy trên runner tự host (`~/actions-runner-seo-check`, nhãn `seo-check`): `pnpm check` → chép sang `~/seo-check-prod` → restart `systemctl --user` unit `seo-check-web` (`deploy/seo-check-web.service`, cổng `38417`). Công khai qua cloudflared: `https://seo-check.mihb.site` → `http://127.0.0.1:38417`. Biến môi trường thêm (vd `PAGESPEED_API_KEY`) đặt trong `~/.config/seo-check.env`.
+Push lên `main` → `.github/workflows/deploy.yml` chạy trên runner tự host (`~/actions-runner-seo-check`, nhãn `seo-check`): `pnpm check` → chép sang `~/seo-check-prod` → restart `systemctl --user` unit `seo-check-web` (`deploy/seo-check-web.service`, cổng `38417`). Công khai qua cloudflared: `https://seo-check.mihb.site` → `http://127.0.0.1:38417`. Unit bật `SEO_CHECK_BLOCK_PRIVATE=1`: chặn kiểm/crawl IP nội bộ (localhost, LAN, cả khi qua redirect hay DNS). Biến môi trường thêm (vd `PAGESPEED_API_KEY`) đặt trong `~/.config/seo-check.env`.
