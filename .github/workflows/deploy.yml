@@ -28,6 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Node từ nvm
+        run: |
+          bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin | sort -V | tail -n1)
+          [ -x "$bin/pnpm" ] || { echo "Không thấy node/pnpm trong ~/.nvm"; exit 1; }
+          echo "$bin" >> "$GITHUB_PATH"
+
       - name: Cài và kiểm
         run: |
           pnpm install --frozen-lockfile
