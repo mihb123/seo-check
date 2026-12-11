@@ -73,8 +73,31 @@ export type AiBot = {
   robots: boolean;
   allowed: boolean;
   status: number | null;
+  ms?: number | null;
   defaultStatus: number | null;
   doc: string;
+};
+
+export type AiProvider = {
+  id: string;
+  name: string;
+  status: "ok" | "limited" | "blocked";
+  items: { label: string; state: "ok" | "warn" | "bad"; detail: string }[];
+  actions: string[];
+  doc: string;
+};
+
+export type AiContent = {
+  pages: number;
+  rawWords: number;
+  thinRaw: number;
+  structured: number;
+  withImage: number;
+  withVideo: number;
+  withSchema: number;
+  ttfb: number;
+  articles: { total: number; withDate: number; withAuthor: number; age: Record<string, number>; noDate: string[] };
+  entity: { type: string; name: string | null; logo: boolean; sameAs: number } | null;
 };
 
 export type AiReport = {
@@ -83,6 +106,9 @@ export type AiReport = {
   bots: AiBot[];
   eligible: { indexable: number; google: number; copilot: number; dataNosnippet: number };
   robots: { contentSignal: string[]; aiTraining: string | null };
+  providers?: AiProvider[];
+  content?: AiContent;
+  signals?: { llmsTxt: boolean; markdown: boolean; verify: { google: boolean; bing: boolean } };
   docs: Record<string, string>;
 };
 

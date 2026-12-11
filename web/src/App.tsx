@@ -56,7 +56,7 @@ export function App() {
                 <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Soát SEO website theo tài liệu Google</h1>
                 <p className="text-muted-foreground">Crawl website như Googlebot, chấm điểm theo nhóm và liệt kê việc cần sửa, mỗi mục kèm link tài liệu Google Search Central.</p>
               </div>
-              <AuditForm key={params.get("url") ?? ""} initialUrl={params.get("url") ?? ""} onDone={done} />
+              <AuditForm key={params.get("url") ?? ""} initialUrl={params.get("url") ?? ""} autoRun={params.get("run") === "1"} onDone={done} />
             </section>
             <section className="flex flex-col gap-3">
               <h2 className="text-lg font-semibold">Lần kiểm gần đây</h2>

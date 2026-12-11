@@ -62,8 +62,28 @@ export function aiBlock(report, limit = 5) {
     `${pc.bold("Tìm kiếm AI")} ${pc.dim("(điểm riêng, không tính vào điểm Google)")} ${scoreText(ai.score)}/100 ${bar(ai.score)}  ${pc.red(`${s.error} lỗi`)} · ${pc.yellow(`${s.warning} cảnh báo`)} · ${pc.cyan(`${s.info} gợi ý`)}`,
     `  Đủ điều kiện làm nguồn: AI Overviews/AI Mode ${e.google}/${e.indexable} trang · Copilot ${e.copilot}/${e.indexable} trang${e.dataNosnippet ? pc.dim(` · ${e.dataNosnippet} trang có data-nosnippet`) : ""}`,
   ];
+  const ST = { ok: pc.green("✓ sẵn sàng"), limited: pc.yellow("! hạn chế"), blocked: pc.red("✗ bị chặn") };
+  const MARK = { ok: pc.green("✓"), warn: pc.yellow("!"), bad: pc.red("✗") };
+  for (const pv of ai.providers ?? []) {
+    lines.push("", `  ${pc.bold(pv.name)} ${ST[pv.status]}`);
+    for (const i of pv.items) lines.push(`    ${MARK[i.state] ?? "·"} ${i.label}: ${pc.dim(i.detail)}`);
+    for (const a of pv.actions) lines.push(`    ${pc.green("→")} ${a}`);
+  }
+  const ct = ai.content;
+  if (ct) {
+    lines.push(
+      "",
+      `  ${pc.bold("Nội dung")} ${pc.dim(`(${ct.pages} trang index được)`)}`,
+      `    Chữ trong HTML gốc (trung vị): ${ct.rawWords} từ · ${ct.thinRaw} trang < 100 từ`,
+      `    Có H1 + H2: ${ct.structured} · có ảnh kèm alt: ${ct.withImage} · có video: ${ct.withVideo} · có structured data: ${ct.withSchema} · TTFB trung vị ${ct.ttfb} ms`,
+      ct.articles.total ? `    Bài viết: ${ct.articles.total} · có ngày ${ct.articles.withDate} · có tác giả ${ct.articles.withAuthor} · tuổi: ${Object.entries(ct.articles.age).map(([k, v]) => `${k} ${v}`).join(", ")}` : "    Bài viết: không thấy trang Article/og:type=article",
+      `    Tổ chức (trang chủ): ${ct.entity ? `${ct.entity.type} "${ct.entity.name ?? ""}"${ct.entity.logo ? " · có logo" : " · thiếu logo"} · sameAs ${ct.entity.sameAs}` : "chưa có Organization"}`,
+    );
+  }
+  if (ai.signals) lines.push(`    Không chấm điểm: llms.txt ${ai.signals.llmsTxt ? "có" : "không"} · bản Markdown (Accept: text/markdown) ${ai.signals.markdown ? "có" : "không"} · meta xác minh Google ${ai.signals.verify.google ? "có" : "không"}, Bing ${ai.signals.verify.bing ? "có" : "không"}`);
+  lines.push("", `  ${pc.bold("Bot")}`);
   for (const b of ai.bots) {
-    const robots = !b.robots ? pc.dim("robots: không áp dụng") : b.allowed ? pc.green("robots: cho phép") : (b.purpose === "training" ? pc.dim : pc.red)("robots: chặn");
+    const robots = !b.robots ? (b.allowed ? pc.dim("robots: cho phép (có thể bỏ qua)") : pc.yellow("robots: chặn (có thể bỏ qua)")) : b.allowed ? pc.green("robots: cho phép") : (b.purpose === "training" ? pc.dim : pc.red)("robots: chặn");
     const http = b.status == null ? "" : b.status === 200 ? pc.green(` · HTTP ${b.status}`) : pc.yellow(` · HTTP ${b.status || "lỗi"}`);
     lines.push(`  ${b.token.padEnd(17)} ${pc.dim(`${b.product} (${PURPOSE[b.purpose]})`.padEnd(52))} ${robots}${http}`);
   }

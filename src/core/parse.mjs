@@ -137,6 +137,9 @@ export function extract(html, pageUrl) {
   const stylesheets = links.filter((l) => l.rel.includes("stylesheet")).map((l) => l.abs).filter(Boolean);
   const scriptSrcs = root.querySelectorAll("script[src]").map((s) => abs(s.getAttribute("src"), baseHref)).filter(Boolean);
 
+  const itemprop = (n) => root.querySelectorAll(`[itemprop="${n}"]`).map((e) => e.getAttribute("content") ?? e.getAttribute("datetime") ?? "").find(Boolean) ?? null;
+  const iframes = body.querySelectorAll("iframe").map((f) => abs(f.getAttribute("src"), baseHref)).filter(Boolean);
+
   return {
     doctype: /^\s*(<!--[\s\S]*?-->\s*)*<!doctype html/i.test(html),
     base: baseRaw,
@@ -150,6 +153,7 @@ export function extract(html, pageUrl) {
     descriptions: meta("description"),
     robotsMeta: [...meta("robots"), ...meta("googlebot")],
     bingMeta: meta("bingbot"),
+    verify: { google: meta("google-site-verification").length > 0, bing: meta("msvalidate.01").length > 0 },
     dataNosnippet: body.querySelectorAll("[data-nosnippet]").length,
     viewport: meta("viewport")[0]?.content ?? null,
     charset: metas.some((m) => m.charset) || metas.some((m) => m.name === "content-type"),
@@ -164,7 +168,14 @@ export function extract(html, pageUrl) {
     scriptSrcs,
     inlineScripts: root.querySelectorAll("script:not([src])").filter((s) => !/json/i.test(s.getAttribute("type") ?? "")).length,
     frames: root.querySelectorAll("frameset, frame").length,
-    iframes: body.querySelectorAll("iframe").map((f) => abs(f.getAttribute("src"), baseHref)).filter(Boolean),
+    iframes,
+    metaDates: {
+      published: meta("article:published_time")[0]?.content ?? itemprop("datePublished"),
+      modified: meta("article:modified_time")[0]?.content ?? meta("og:updated_time")[0]?.content ?? itemprop("dateModified"),
+    },
+    timeTags: body.querySelectorAll("time[datetime]").slice(0, 5).map((t) => t.getAttribute("datetime")),
+    author: meta("author")[0]?.content?.trim() || itemprop("author") || (links.some((l) => l.rel.includes("author")) || body.querySelectorAll('a[rel~="author"]').length ? "rel=author" : null),
+    videos: body.querySelectorAll("video").length + iframes.filter((u) => /youtube\.com|youtu\.be|vimeo\.com|tiktok\.com/i.test(u)).length,
     headings,
     images,
     anchors,

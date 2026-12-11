@@ -4,7 +4,7 @@ import { validLastmod } from "../sitemap.mjs";
 import { checkNode, contextOk, hasSearchAction, walk } from "./schema.mjs";
 import { DOC, each, GENERIC_ANCHORS, isAuthPath, isAuthRedirect, paramVariant, short, VALID_HREFLANG } from "./util.mjs";
 import { SERP, textWidth } from "../serp.mjs";
-import { AI_DOC, bingDirectives } from "../ai.mjs";
+import { AI_DOC, articleInfo, bingDirectives } from "../ai.mjs";
 
 const D = {
   how: `${DOC}/fundamentals/how-search-works`,
@@ -696,6 +696,13 @@ rule("site-name", "structured-data", "info", "Trang chủ chưa có WebSite stru
   return [];
 });
 
+rule("org-missing", "structured-data", "info", "Trang chủ chưa có Organization structured data", "Thêm JSON-LD Organization (name, url, logo, sameAs trỏ tới trang mạng xã hội chính thức) ở trang chủ để Google hiểu và phân biệt tổ chức của bạn.", AI_DOC.organization, (c) => {
+  const home = c.lookup(c.start);
+  if (!home?.facts) return [];
+  const has = home.facts.jsonld.filter((j) => j.ok).flatMap((j) => walk(j.data)).some((n) => [].concat(n.node["@type"]).some((t) => /Organization|LocalBusiness|Corporation|Store|Restaurant/.test(String(t))));
+  return has ? [] : [{ url: c.start, detail: "" }];
+});
+
 rule("og-image-missing", "appearance", "info", "Thiếu og:image (ảnh xem trước khi chia sẻ)", "Không ảnh hưởng xếp hạng Google nhưng quyết định ảnh khi chia sẻ lên Facebook, Zalo, Messenger…; thêm og:image URL tuyệt đối ≥ 1200×630 (thiếu og:title/og:description thì các nền tảng tự lấy <title>/meta description).", D.ogp, (c) =>
   each(c.indexable, (p) => (p.facts.og["og:image"] ? null : "")),
 );
@@ -794,16 +801,35 @@ rule("ai-copilot-blocked", "ai", "warning", "robots.txt chặn Bingbot (không c
 );
 
 rule("ai-bot-http-blocked", "ai", "info", "Bot AI bị máy chủ/WAF chặn dù trình duyệt vào được (heuristic)", "Thử tải trang bắt đầu bằng user-agent chính thức của từng bot: trình duyệt nhận 200 còn bot nhận 4xx/5xx thường là do WAF/CDN (vd. Cloudflare chặn AI crawler, Bot Fight Mode). Kiểm cài đặt bot của CDN và cho phép bot theo dải IP nhà cung cấp công bố. Có thể báo nhầm nếu WAF chỉ chặn bot giả mạo (đúng IP thì vẫn vào được).", AI_DOC.perplexity, (c) =>
-  (c.aiBots ?? []).filter((b) => b.status != null && b.defaultStatus === 200 && (b.status >= 400 || b.status === 0)).map((b) => ({ url: c.start, detail: `${b.token} (${b.product}) nhận HTTP ${b.status || "lỗi kết nối"}` })),
+  (c.aiBots ?? []).filter((b) => b.purpose === "search" && b.status != null && b.defaultStatus === 200 && (b.status >= 400 || b.status === 0)).map((b) => ({ url: c.start, detail: `${b.token} (${b.product}) nhận HTTP ${b.status || "lỗi kết nối"}` })),
+);
+
+rule("ai-user-fetch-blocked", "ai", "info", "ChatGPT-User / Perplexity-User bị máy chủ/WAF chặn (heuristic)", "Hai bot này chạy khi người dùng hỏi hoặc dán link trong ChatGPT / Perplexity; bị chặn thì AI không đọc được trang để trả lời và dẫn link. robots.txt có thể không áp dụng cho chúng (OpenAI, Perplexity nói vậy), nên kiểm soát nằm ở WAF: cho phép dải IP https://openai.com/chatgpt-user.json và https://www.perplexity.ai/perplexity-user.json.", AI_DOC.openai, (c) =>
+  (c.aiBots ?? []).filter((b) => b.purpose === "user" && b.status != null && b.defaultStatus === 200 && (b.status >= 400 || b.status === 0)).map((b) => ({ url: c.start, detail: `${b.token} nhận HTTP ${b.status || "lỗi kết nối"}` })),
+);
+
+rule("ai-max-snippet-low", "ai", "info", "max-snippet rất ngắn — AI chỉ dùng được đoạn trích ngắn (heuristic)", "Google: max-snippet giới hạn đoạn văn dùng trong kết quả, kể cả AI Overviews/AI Mode. Giá trị dưới ~160 ký tự làm trang khó được trích dẫn đầy đủ; dùng max-snippet:-1 nếu không cần giới hạn.", AI_DOC.googleControls, (c) =>
+  each(c.indexable, (p) => {
+    const m = robotsDirectives(p).map((d) => d.match(/^max-snippet\s*:\s*(\d+)$/)?.[1]).find(Boolean);
+    return m && Number(m) > 0 && Number(m) < 160 ? `max-snippet:${m}` : null;
+  }),
+);
+
+rule("ai-article-date-missing", "ai", "info", "Bài viết không có ngày đăng/cập nhật máy đọc được", "Google khuyên giữ thông tin chính xác, cập nhật và hiện ngày rõ ràng: thêm ngày hiển thị trên trang và datePublished/dateModified trong Article structured data. Chỉ đổi ngày khi nội dung thật sự đổi.", AI_DOC.publicationDates, (c) =>
+  each(c.indexable, (p) => {
+    const a = articleInfo(p);
+    return a.isArticle && !a.date ? "không thấy datePublished/dateModified, article:*_time hay <time datetime>" : null;
+  }),
 );
 
 rule("ai-nosnippet", "ai", "warning", "Trang chặn snippet (nosnippet / max-snippet:0) — không làm nguồn cho AI Overviews/AI Mode", "Google: nosnippet và max-snippet ngăn nội dung được dùng làm đầu vào trực tiếp cho AI Overviews/AI Mode; trang phải được hiện snippet mới đủ điều kiện. Chỉ giữ nếu cố ý; muốn giấu một đoạn thì dùng data-nosnippet cho đoạn đó.", AI_DOC.googleControls, (c) =>
   each(c.indexable, (p) => robotsDirectives(p).filter((d) => d === "nosnippet" || /^max-snippet\s*:\s*0$/.test(d)).join(", ") || null),
 );
 
-rule("ai-copilot-excluded", "ai", "warning", "Trang bị loại khỏi Copilot (noarchive / ai-grounding:disallow)", "Bing: noarchive (không kèm nocache) = không link trong Chat/Copilot; ai-grounding:disallow = không dùng làm nguồn câu trả lời AI. Từ 1/2/2027 Microsoft thay noarchive/nocache bằng ai-training / ai-grounding; nếu chỉ muốn chặn huấn luyện thì dùng ai-training:disallow thay vì noarchive.", AI_DOC.bingAiPref, (c) =>
+rule("ai-copilot-excluded", "ai", "warning", "Trang bị loại khỏi Copilot (noindex cho Bingbot / noarchive / ai-grounding:disallow)", "Bing: noarchive (không kèm nocache) = không link trong Chat/Copilot; ai-grounding:disallow = không dùng làm nguồn câu trả lời AI. Từ 1/2/2027 Microsoft thay noarchive/nocache bằng ai-training / ai-grounding; nếu chỉ muốn chặn huấn luyện thì dùng ai-training:disallow thay vì noarchive.", AI_DOC.bingAiPref, (c) =>
   each(c.indexable, (p) => {
     const d = bingDirectives(p);
+    if (d.includes("noindex")) return "noindex cho Bingbot";
     if (d.some((x) => /^ai-grounding\s*:\s*disallow$/.test(x))) return "ai-grounding:disallow";
     if (d.includes("noarchive") && !d.includes("nocache")) return "noarchive";
     return null;

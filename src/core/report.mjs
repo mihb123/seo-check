@@ -35,7 +35,7 @@ export const AI_GROUP = { id: "ai", label: "Tìm kiếm AI", hint: "AI Overviews
 
 export const groupOf = (r) => r.group ?? CAT_GROUP[r.cat] ?? "quality";
 
-const SITE_RULES = new Set(["http-https", "http-not-redirected", "host-duplicate", "soft-404", "robots-5xx", "robots-missing", "robots-no-sitemap", "robots-blocks-home", "robots-blocks-all", "robots-too-large", "robots-unsupported", "sitemap-missing", "canonical-variant", "url-case-duplicate", "site-name", "favicon", "hsts-missing", "cwv-field", "cwv-lab", "lighthouse-seo", "psi-error", "ai-google-blocked", "ai-chatgpt-blocked", "ai-perplexity-blocked", "ai-claude-blocked", "ai-copilot-blocked", "ai-bot-http-blocked"]);
+const SITE_RULES = new Set(["http-https", "http-not-redirected", "host-duplicate", "soft-404", "robots-5xx", "robots-missing", "robots-no-sitemap", "robots-blocks-home", "robots-blocks-all", "robots-too-large", "robots-unsupported", "sitemap-missing", "canonical-variant", "url-case-duplicate", "site-name", "favicon", "hsts-missing", "cwv-field", "cwv-lab", "lighthouse-seo", "psi-error", "ai-google-blocked", "ai-chatgpt-blocked", "ai-perplexity-blocked", "ai-claude-blocked", "ai-copilot-blocked", "ai-bot-http-blocked", "ai-user-fetch-blocked", "org-missing"]);
 
 export function score(results, pageCount) {
   let total = 0;

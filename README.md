@@ -43,7 +43,8 @@ Tuỳ chọn hay dùng: `--max-pages=150`, `--psi` (Core Web Vitals qua PageSpee
 | Tìm kiếm AI (điểm riêng) | bot AI Overviews/AI Mode, Copilot, ChatGPT, Perplexity, Claude: robots.txt, WAF, nosnippet, noarchive/ai-grounding |
 
 - Tab **Chỉ số**: phân loại trang crawl, mã HTTP, độ sâu click, số trang trỏ link vào, Internal Link Rank (PageRank nội bộ 0–100), độ phủ structured data, ảnh/CSS/JS lỗi.
-- Tab **Tìm kiếm AI**: luật chỉ dựa trên tài liệu chính thức (`src/core/ai.mjs` → `AI_DOC`); không cộng vào điểm SEO Google. Không chấm llms.txt (Google: Search không dùng).
+- Tab **Tìm kiếm AI**: thẻ trạng thái từng nền tảng (Google AI Overviews/AI Mode, Gemini app, ChatGPT, Perplexity, Claude, Copilot) kèm việc cần làm, chỉ số nội dung (chữ trong HTML gốc, ngày/tác giả bài viết, Organization), bảng bot. Luật chỉ dựa trên tài liệu chính thức (`src/core/ai.mjs` → `AI_DOC`); không cộng vào điểm SEO Google. Không chấm llms.txt (Google: Search không dùng). Số lần AI trích dẫn cần dữ liệu ngoài, chưa có.
+- Web: nhập `cafef.vn` rồi Enter là kiểm (tự thêm https://); nút **Kiểm nhanh** cho các site đã kiểm và nút kiểm lại trong Lịch sử.
 
 - Mức: Lỗi (trọng số 10) › Cảnh báo (4) › Gợi ý (1); ảnh hưởng = trọng số × (0.4 + 0.6 × tỉ lệ trang dính). Điểm = 100 − Σ ảnh hưởng. Dải: ≥ 80 tốt, 40–79 cần cải thiện, < 40 kém.
 - Điểm là heuristic của tool, không phải số liệu Google. Luật nào Google không đưa ngưỡng thì ghi "heuristic" và để mức Gợi ý.

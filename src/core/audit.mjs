@@ -7,8 +7,7 @@ import { walk } from "./rules/schema.mjs";
 import { snippet } from "./serp.mjs";
 import { keywordCheck } from "./keyword.mjs";
 import { linkRank, siteStats } from "./stats.mjs";
-import { AI_DOC, bingDirectives, probeBots, robotsAiSignals } from "./ai.mjs";
-import { robotsDirectives } from "./crawl.mjs";
+import { AI_DOC, aiContent, aiProviders, aiSignals, copilotBlocked, probeBots, robotsAiSignals, snippetBlocked } from "./ai.mjs";
 
 export const DEFAULTS = { maxPages: 60, sitemapSample: 20, concurrency: 4, psi: false, ua: "default", only: [], skip: [], ignore: [], keyword: "" };
 
@@ -58,18 +57,21 @@ function pageSummary(p, findingsByUrl, ctx, ilr) {
   };
 }
 
-function aiSummary(ctx, score) {
-  const ok = ctx.indexable.filter((p) => !robotsDirectives(p).some((d) => d === "nosnippet" || /^max-snippet\s*:\s*0$/.test(d)));
-  const copilot = ok.filter((p) => {
-    const d = bingDirectives(p);
-    return !d.some((x) => /^ai-grounding\s*:\s*disallow$/.test(x)) && !(d.includes("noarchive") && !d.includes("nocache"));
-  });
+function aiSummary(ctx, score, signals) {
   return {
     score,
     summary: { error: 0, warning: 0, info: 0 },
     bots: ctx.aiBots,
-    eligible: { indexable: ctx.indexable.length, google: ok.length, copilot: copilot.length, dataNosnippet: ctx.indexable.filter((p) => p.facts.dataNosnippet).length },
+    providers: aiProviders(ctx),
+    content: aiContent(ctx),
+    eligible: {
+      indexable: ctx.indexable.length,
+      google: ctx.indexable.filter((p) => !snippetBlocked(p)).length,
+      copilot: ctx.indexable.filter((p) => !copilotBlocked(p)).length,
+      dataNosnippet: ctx.indexable.filter((p) => p.facts.dataNosnippet).length,
+    },
     robots: robotsAiSignals(ctx.robots.body),
+    signals,
     docs: AI_DOC,
   };
 }
@@ -85,7 +87,7 @@ export async function audit(input, options = {}, onProgress = () => {}) {
   const ctx = prepare(raw);
   if (opts.maxPages > 1) {
     onProgress({ phase: "ai", message: "Kiểm bot AI (Google, Bing, ChatGPT, Perplexity, Claude)" });
-    ctx.aiBots = await probeBots(raw.start, raw.robots.parsed, raw.lookup(raw.start)?.status ?? null);
+    [ctx.aiBots, ctx.aiSignals] = await Promise.all([probeBots(raw.start, raw.robots.parsed, raw.lookup(raw.start)?.status ?? null), aiSignals(raw.start, ua, raw.lookup(raw.start))]);
   }
   let results = runRules(ctx, { only: opts.only, skip: opts.skip });
   if (opts.keyword) results.push(...keywordCheck(ctx, opts.keyword));
@@ -120,7 +122,7 @@ export async function audit(input, options = {}, onProgress = () => {}) {
     score: sc.score,
     groups: GROUPS.map((g) => ({ ...g, score: sc.byGroup[g.id] ?? 100, issues: results.filter((r) => r.findings.length && groupOf(r) === g.id).length })),
     summary: { error: 0, warning: 0, info: 0 },
-    ai: ctx.aiBots ? aiSummary(ctx, sc.ai) : null,
+    ai: ctx.aiBots ? aiSummary(ctx, sc.ai, ctx.aiSignals) : null,
     rules: [],
     passed: [],
     site: {

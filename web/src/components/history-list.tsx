@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
-import { HistoryIcon } from "@/components/icons";
+import { HistoryIcon, RotateCwIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fetchHistory } from "@/lib/api";
@@ -24,6 +25,21 @@ const HistoryRow = memo(function HistoryRow({ x }: { x: HistoryItem }) {
       <TableCell className={cn("text-right font-semibold tabular-nums", SCORE[band(x.score)])}>{x.score}</TableCell>
       <TableCell className="hidden text-right tabular-nums md:table-cell">
         <span className="text-danger">{x.summary.error}</span> / <span className="text-warning">{x.summary.warning}</span> / <span className="text-info">{x.summary.info}</span>
+      </TableCell>
+      <TableCell className="w-12 text-right">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Kiểm lại ${x.host}`}
+          title="Kiểm lại ngay"
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(`/?url=${encodeURIComponent(x.url)}&run=1`);
+          }}
+        >
+          <RotateCwIcon />
+        </Button>
       </TableCell>
     </TableRow>
   );
@@ -67,6 +83,9 @@ export function HistoryList({ host, excludeId, limit = 20 }: { host?: string; ex
             <TableHead className="hidden sm:table-cell">Thời điểm</TableHead>
             <TableHead className="text-right">Điểm</TableHead>
             <TableHead className="hidden text-right md:table-cell">Lỗi / Cảnh báo / Gợi ý</TableHead>
+            <TableHead className="w-12">
+              <span className="sr-only">Kiểm lại</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircleIcon, SearchIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { runAudit, type AuditResult } from "@/lib/api";
+import { fetchHistory, runAudit, type AuditResult } from "@/lib/api";
+import { useQueryState } from "@/lib/router";
 import type { AuditInput, Progress as ProgressEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -19,19 +20,55 @@ const PAGE_OPTIONS = [
 
 const PHASES = ["robots", "sitemap", "pages", "links", "assets", "probes", "site", "ai", "rules", "psi"];
 
-export function AuditForm({ initialUrl = "", onDone }: { initialUrl?: string; onDone: (r: AuditResult) => void }) {
+export function toUrl(raw: string) {
+  const s = raw.trim().replace(/\s+/g, "");
+  if (!s) return "";
+  const withScheme = /^https?:\/\//i.test(s) ? s : `https://${s.replace(/^\/+/, "")}`;
+  try {
+    const u = new URL(withScheme);
+    return u.hostname.includes(".") || u.hostname === "localhost" ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function useRecentSites() {
+  const [sites, setSites] = useState<{ host: string; url: string }[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetchHistory(undefined, ctrl.signal)
+      .then((items) => {
+        const seen = new Map<string, string>();
+        for (const x of items) if (!seen.has(x.host)) seen.set(x.host, x.url);
+        setSites([...seen].slice(0, 8).map(([host, url]) => ({ host, url })));
+      })
+      .catch(() => setSites([]));
+    return () => ctrl.abort();
+  }, []);
+  return sites;
+}
+
+export function AuditForm({ initialUrl = "", autoRun = false, onDone }: { initialUrl?: string; autoRun?: boolean; onDone: (r: AuditResult) => void }) {
   const [input, setInput] = useState<AuditInput>({ url: initialUrl, mode: "site", maxPages: 60, psi: false, keyword: "", ua: "default" });
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ProgressEvent | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [error, setError] = useState("");
   const abort = useRef<AbortController | null>(null);
+  const started = useRef(false);
+  const recent = useRecentSites();
+  const [, setRun] = useQueryState("run", "");
 
   const set = <K extends keyof AuditInput>(k: K, v: AuditInput[K]) => setInput((s) => ({ ...s, [k]: v }));
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (running || !input.url.trim()) return;
+  async function run(raw: string) {
+    if (running || !raw.trim()) return;
+    const url = toUrl(raw);
+    if (!url) {
+      setError("Địa chỉ không hợp lệ. Ví dụ: cafef.vn hoặc https://cafef.vn/thi-truong.chn");
+      return;
+    }
+    setInput((s) => ({ ...s, url }));
     setRunning(true);
     setError("");
     setLog([]);
@@ -39,7 +76,7 @@ export function AuditForm({ initialUrl = "", onDone }: { initialUrl?: string; on
     abort.current = new AbortController();
     try {
       const result = await runAudit(
-        input,
+        { ...input, url },
         (p) => {
           setProgress(p);
           if (p.phase !== "pages") setLog((l) => [...l.slice(-6), p.message]);
@@ -55,6 +92,18 @@ export function AuditForm({ initialUrl = "", onDone }: { initialUrl?: string; on
   }
 
   const phaseIndex = progress ? PHASES.indexOf(progress.phase) : -1;
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    run(input.url);
+  }
+
+  useEffect(() => {
+    if (!autoRun || started.current || !initialUrl) return;
+    started.current = true;
+    setRun("");
+    run(initialUrl);
+  });
+
   const pct = progress?.phase === "pages" && progress.total ? 15 + (65 * (progress.done ?? 0)) / progress.total : phaseIndex < 0 ? 3 : phaseIndex < 2 ? 5 + phaseIndex * 5 : 80 + (phaseIndex - 3) * 4;
 
   return (
@@ -63,14 +112,18 @@ export function AuditForm({ initialUrl = "", onDone }: { initialUrl?: string; on
         <div className="relative flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
-            type="url"
+            type="text"
             inputMode="url"
+            autoComplete="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
             required
-            aria-label="URL website"
-            placeholder="https://example.com"
+            aria-label="Website cần kiểm"
+            placeholder="cafef.vn hoặc https://example.com/trang"
             value={input.url}
             onChange={(e) => set("url", e.target.value)}
-            onBlur={() => input.url && !/^https?:\/\//i.test(input.url) && set("url", `https://${input.url.trim()}`)}
             className="h-11 pl-9 text-base md:text-sm"
             disabled={running}
           />
@@ -80,6 +133,17 @@ export function AuditForm({ initialUrl = "", onDone }: { initialUrl?: string; on
           {running ? "Đang kiểm tra" : "Kiểm tra SEO"}
         </Button>
       </div>
+
+      {recent.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <span className="text-muted-foreground">Kiểm nhanh:</span>
+          {recent.map((r) => (
+            <Button key={r.host} type="button" variant="outline" size="xs" disabled={running} onClick={() => run(r.url)} title={`Kiểm lại ${r.url}`}>
+              {r.host}
+            </Button>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
         <div className="flex rounded-lg border p-0.5" role="radiogroup" aria-label="Phạm vi">

@@ -88,7 +88,7 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
           Kiểm tra khác
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => navigate(`/?url=${encodeURIComponent(report.url)}`)}>
+          <Button type="button" variant="outline" size="sm" onClick={() => navigate(`/?url=${encodeURIComponent(report.url)}&run=1`)}>
             <RotateCwIcon data-icon="inline-start" />
             Kiểm lại
           </Button>
