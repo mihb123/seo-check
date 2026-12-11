@@ -1,0 +1,57 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, seo-check]
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROD_DIR: ${{ vars.PROD_DIR || '/home/dell/seo-check-prod' }}
+      UNIT: seo-check-web.service
+      PORT: 38417
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cài và kiểm
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+
+      - name: Chép sang thư mục chạy
+        run: |
+          mkdir -p "$PROD_DIR"
+          rsync -a --delete --exclude .git --exclude node_modules ./ "$PROD_DIR/"
+          cd "$PROD_DIR" && pnpm install --prod --frozen-lockfile
+
+      - name: Cài unit systemd và khởi động lại
+        run: |
+          mkdir -p ~/.config/systemd/user
+          sed "s|@NODE@|$(command -v node)|" deploy/$UNIT > ~/.config/systemd/user/$UNIT
+          systemctl --user daemon-reload
+          systemctl --user enable -q $UNIT
+          systemctl --user restart $UNIT
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 15); do
+            curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/rules" && { echo "OK :$PORT"; exit 0; }
+            sleep 1
+          done
+          journalctl --user -u $UNIT -n 50 --no-pager
+          exit 1

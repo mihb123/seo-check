@@ -63,3 +63,7 @@ pnpm check    # oxlint + tsc + vite build
 ```
 
 Thêm luật: `src/core/rules/index.mjs`, mẫu `rule(id, cat, sev, title, fix, docUrl, (ctx) => findings)`; `ctx.indexable` là trang 200 không noindex và canonical tự trỏ, `ctx.lookup(url)` lấy trang đã crawl/probe. Chỉ thêm luật có căn cứ trong tài liệu Google.
+
+## Deploy
+
+Push lên `main` → `.github/workflows/deploy.yml` chạy trên runner tự host (`~/actions-runner-seo-check`, nhãn `seo-check`): `pnpm check` → chép sang `~/seo-check-prod` → restart `systemctl --user` unit `seo-check-web` (`deploy/seo-check-web.service`, cổng `38417`). Công khai qua cloudflared: `https://seo-check.mihb.site` → `http://127.0.0.1:38417`. Biến môi trường thêm (vd `PAGESPEED_API_KEY`) đặt trong `~/.config/seo-check.env`.
