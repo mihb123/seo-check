@@ -149,6 +149,8 @@ export function extract(html, pageUrl) {
     title: norm(titles.find((t) => !inBody(t))?.text ?? titles[0]?.text ?? ""),
     descriptions: meta("description"),
     robotsMeta: [...meta("robots"), ...meta("googlebot")],
+    bingMeta: meta("bingbot"),
+    dataNosnippet: body.querySelectorAll("[data-nosnippet]").length,
     viewport: meta("viewport")[0]?.content ?? null,
     charset: metas.some((m) => m.charset) || metas.some((m) => m.name === "content-type"),
     contentLanguage: meta("content-language")[0]?.content ?? null,

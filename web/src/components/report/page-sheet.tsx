@@ -42,6 +42,8 @@ export function PageSheet({ page, rules, onClose }: { page: PageSummary | null; 
                 {page.links && <Stat label="Link nội bộ / ngoài" value={`${page.links.internal} / ${page.links.external}`} warn={page.links.internal === 0} />}
                 {page.resources && <Stat label="File CSS / JS" value={`${page.resources.css} / ${page.resources.js}`} />}
                 <Stat label="Độ sâu click" value={page.depth ?? "—"} />
+                {page.ilr != null && <Stat label="Trang trỏ link vào" value={page.inlinks ?? 0} warn={page.indexable && !page.inlinks} />}
+                {page.ilr != null && <Stat label="Internal Link Rank" value={`${page.ilr}/100`} />}
               </div>
 
               {page.serp && <SerpPreview serp={page.serp} />}

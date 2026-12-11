@@ -2,8 +2,9 @@ import { canonicalOf, noindexOf, robotsDirectives, stripHash } from "../crawl.mj
 import { isAllowed } from "../robots.mjs";
 import { validLastmod } from "../sitemap.mjs";
 import { checkNode, contextOk, hasSearchAction, walk } from "./schema.mjs";
-import { DOC, each, GENERIC_ANCHORS, short, VALID_HREFLANG } from "./util.mjs";
+import { DOC, each, GENERIC_ANCHORS, isAuthPath, isAuthRedirect, paramVariant, short, VALID_HREFLANG } from "./util.mjs";
 import { SERP, textWidth } from "../serp.mjs";
+import { AI_DOC, bingDirectives } from "../ai.mjs";
 
 const D = {
   how: `${DOC}/fundamentals/how-search-works`,
@@ -87,12 +88,12 @@ rule("redirect-chain", "crawl", "warning", "Chuỗi redirect nhiều bước", "
 rule("link-to-redirect", "links", "info", "Link nội bộ trỏ tới URL có redirect", "Đổi href sang URL đích cuối cùng để tiết kiệm crawl và truyền tín hiệu canonical rõ hơn.", D.canonical, (c) => {
   const out = [];
   const all = [...c.pages.map((p) => [p.url, p]), ...c.linkStatus];
-  for (const [u, s] of all) if (s.chain?.length && c.inlinks.has(u)) out.push({ url: u, detail: `${s.chain[0].status} → ${s.finalUrl}` });
+  for (const [u, s] of all) if (s.chain?.length && c.inlinks.has(u) && !isAuthRedirect(u, s)) out.push({ url: u, detail: `${s.chain[0].status} → ${s.finalUrl}` });
   return out;
 });
 
 rule("redirect-temporary", "crawl", "info", "Redirect nội bộ dùng mã tạm thời (302/307)", "Nếu chuyển hẳn thì dùng 301/308 để Google chuyển canonical sang URL mới.", D.redirectTypes, (c) =>
-  each(c.pages, (p) => (p.chain?.some((h) => h.status === 302 || h.status === 307) ? `${p.chain.map((h) => h.status).join("→")} → ${p.finalUrl}` : null)),
+  each(c.pages, (p) => (p.chain?.some((h) => h.status === 302 || h.status === 307) && !isAuthRedirect(p.url, p) ? `${p.chain.map((h) => h.status).join("→")} → ${p.finalUrl}` : null)),
 );
 
 rule("soft-404", "index", "error", "URL không tồn tại vẫn trả 200 (soft 404)", "Trả HTTP 404/410 cho trang không tồn tại; Google coi trang 200 rỗng/lỗi là soft 404 và lãng phí crawl.", D.softNav, (c) =>
@@ -154,13 +155,6 @@ rule("base-invalid", "links", "warning", "Thẻ <base> rỗng, trùng hoặc tr�
     return null;
   }),
 );
-
-rule("ai-crawlers-blocked", "crawl", "info", "robots.txt chặn bot tìm kiếm AI", "Nếu muốn xuất hiện trong câu trả lời của ChatGPT/Claude/Perplexity thì cho các bot tìm kiếm của họ crawl (chặn bot huấn luyện như GPTBot là chuyện khác). Không ảnh hưởng Google Search.", D.robotsIntro, (c) => {
-  if (!c.robots.parsed) return [];
-  const bots = ["OAI-SearchBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User"];
-  const blocked = bots.filter((b) => !isAllowed(c.robots.parsed, `${c.origin}/`, b));
-  return blocked.length ? [{ url: `${c.origin}/robots.txt`, detail: blocked.join(", ") }] : [];
-});
 
 rule("https-to-http", "security", "error", "URL HTTPS redirect qua http://", "Không redirect từ https về http; Google sẽ ưu tiên bản http làm canonical.", D.canonical, (c) =>
   each(c.pages, (p) => (p.url.startsWith("https:") && (p.chain ?? []).some((h, i) => i > 0 && h.url.startsWith("http:")) || (p.url.startsWith("https:") && p.finalUrl?.startsWith("http:")) ? `→ ${p.finalUrl}` : null)),
@@ -300,7 +294,7 @@ rule("noindex-conflict", "index", "warning", "Trang vừa noindex vừa có cano
 });
 
 rule("noindex-page", "index", "info", "Trang có noindex (sẽ không xuất hiện trên Google)", "Đúng ý thì bỏ qua; nếu muốn index thì gỡ meta robots / X-Robots-Tag noindex.", D.blockIndexing, (c) =>
-  each(c.htmlPages, (p) => (p.noindex ? robotsDirectives(p).join(", ") : null)),
+  each(c.htmlPages, (p) => (p.noindex && !isAuthPath(p.finalUrl) ? robotsDirectives(p).join(", ") : null)),
 );
 
 rule("head-broken", "index", "warning", "Canonical/hreflang/description nằm ngoài <head> hợp lệ", "Google bỏ qua canonical và hreflang ngoài <head>. Thẻ không hợp lệ (div, img, iframe…) trong <head> làm <head> kết thúc sớm → thẻ phía sau bị bỏ. Chỉ giữ title/meta/link/script/style/noscript/base trong <head>.", D.canonical, (c) =>
@@ -350,7 +344,13 @@ rule("canonical-target-bad", "index", "error", "Canonical trỏ tới URL lỗi,
 );
 
 rule("canonical-other", "index", "info", "Canonical trỏ sang URL khác (trang này sẽ không được index)", "Đúng ý (bản trùng/biến thể) thì bỏ qua; nếu là nội dung riêng thì canonical phải tự trỏ về chính nó.", D.canonicalWhy, (c) =>
-  each(c.htmlPages, (p) => (p.canonical && p.canonical !== p.finalUrl && !p.noindex ? `→ ${p.canonical}` : null)),
+  each(c.htmlPages, (p) => {
+    if (!p.canonical || p.canonical === p.finalUrl || p.noindex) return null;
+    const v = paramVariant(p.finalUrl, p.canonical);
+    if (v === "variant") return null;
+    if (v === "pagination") return `→ ${p.canonical} — trang phân trang canonical về trang đầu; Google khuyên mỗi trang tự canonical`;
+    return `→ ${p.canonical}`;
+  }),
 );
 
 rule("url-case-duplicate", "index", "warning", "URL viết hoa cũng trả 200 (Google coi là URL khác)", "URL phân biệt hoa thường: redirect 301 bản viết hoa về chữ thường (hoặc trả 404).", D.url, (c) => {
@@ -398,14 +398,13 @@ rule("title-vague", "appearance", "warning", "Title chung chung hoặc chỉ cò
   });
 });
 
-rule("title-length", "appearance", "info", "Title có thể bị cắt hoặc quá ngắn trên kết quả Google (heuristic)", "Google không giới hạn độ dài nhưng cắt hiển thị theo bề rộng (ước lượng ~580 px desktop, ~540 px mobile, Arial 20px). Đặt thông tin quan trọng ở đầu; tránh nhồi từ khoá.", D.title, (c) =>
+rule("title-length", "appearance", "info", "Title có thể bị cắt trên kết quả Google (heuristic)", "Google không giới hạn độ dài nhưng cắt hiển thị theo bề rộng (ước lượng ~580 px desktop, ~540 px mobile, Arial 20px). Đặt thông tin quan trọng ở đầu; tránh nhồi từ khoá.", D.title, (c) =>
   each(c.indexable, (p) => {
     const t = p.facts.title;
     if (!t) return null;
     const px = textWidth(t, 20);
     if (px > SERP.desktop.title.max) return `${px}px > ${SERP.desktop.title.max}px: "${short(t)}"`;
     if (px > SERP.mobile.title.max) return `${px}px > ${SERP.mobile.title.max}px (bị cắt trên mobile): "${short(t)}"`;
-    if (px < SERP.desktop.title.min) return `${px}px < ${SERP.desktop.title.min}px: "${t}"`;
     return null;
   }),
 );
@@ -462,8 +461,8 @@ rule("lang-missing", "i18n", "info", "Thẻ <html> thiếu thuộc tính lang", 
   each(c.htmlPages, (p) => (p.facts.lang ? null : "")),
 );
 
-rule("viewport-missing", "mobile", "warning", "Thiếu meta viewport hoặc có nhiều thẻ viewport", "Đặt đúng một <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">; Google index bằng bản mobile.", D.mobile, (c) =>
-  each(c.htmlPages, (p) => (!p.facts.viewport ? "thiếu" : p.facts.viewports > 1 ? `${p.facts.viewports} thẻ` : null)),
+rule("viewport-missing", "mobile", "warning", "Thiếu meta viewport, nhiều thẻ viewport hoặc thiếu width", "Đặt đúng một <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">; Google index bằng bản mobile.", D.mobile, (c) =>
+  each(c.htmlPages, (p) => (!p.facts.viewport ? "thiếu" : p.facts.viewports > 1 ? `${p.facts.viewports} thẻ` : !/width\s*=/i.test(p.facts.viewport) ? `thiếu width: "${p.facts.viewport}"` : null)),
 );
 
 rule("viewport-no-zoom", "mobile", "info", "Viewport chặn phóng to", "Bỏ user-scalable=no / maximum-scale=1 để người dùng zoom được (accessibility).", D.pageExp, (c) =>
@@ -483,6 +482,14 @@ rule("img-alt-missing", "images", "warning", "Ảnh thiếu thuộc tính alt", 
     const miss = p.facts.images.filter((i) => i.alt == null && !i.hidden);
     return miss.length ? `${miss.length} ảnh: ${miss.slice(0, 2).map((i) => short(i.src ?? "?", 50)).join(", ")}` : null;
   }),
+);
+
+rule("img-broken", "images", "warning", "Ảnh nội bộ không tải được (4xx/5xx)", "Sửa đường dẫn ảnh, khôi phục file hoặc bỏ thẻ <img>; ảnh lỗi không hiển thị cho người dùng và không được Google Images index.", D.images, (c) =>
+  each(c.htmlPages, (p) => brokenAssets(c, p.facts.images.map((i) => i.abs), "img")),
+);
+
+rule("resource-broken", "crawl", "warning", "CSS/JS nội bộ không tải được (4xx/5xx)", "Sửa đường dẫn hoặc khôi phục file; Google render trang bằng CSS/JS, file lỗi có thể làm Google thấy trang khác người dùng thấy.", D.js, (c) =>
+  each(c.htmlPages, (p) => brokenAssets(c, [...p.facts.stylesheets, ...p.facts.scriptSrcs], "resource")),
 );
 
 rule("img-no-src", "images", "info", "Ảnh không có src crawl được", "Google chỉ index ảnh trong <img src> (hoặc srcset); ảnh chỉ nạp bằng JS/data-src/CSS background không được tìm thấy.", D.images, (c) =>
@@ -510,6 +517,13 @@ rule("link-not-crawlable", "links", "warning", "Link không crawl được (thi�
   each(c.htmlPages, (p) => {
     const bad = p.facts.anchors.filter((a) => (!a.href || a.scheme === "javascript" || (a.onclick && a.href.trim().startsWith("#"))) && (a.text || a.label) && !a.button);
     return bad.length ? `${bad.length} link: ${bad.slice(0, 3).map((a) => `"${short(a.text || a.label, 30)}"`).join(", ")}` : null;
+  }),
+);
+
+rule("link-malformed", "links", "warning", "Link sai cú pháp URL", "Sửa href thành URL hợp lệ: đủ giao thức (https://), dùng / thay cho \\, link sang domain khác phải có https:// (không chỉ www.…).", D.links, (c) =>
+  each(c.htmlPages, (p) => {
+    const bad = [...new Set(p.facts.anchors.map((a) => a.href?.trim()).filter((h) => h && malformedHref(h)))];
+    return bad.length ? bad.slice(0, 3).map((h) => `href="${short(h, 80)}"`).join(", ") + (bad.length > 3 ? ` … +${bad.length - 3}` : "") : null;
   }),
 );
 
@@ -628,6 +642,21 @@ rule("hreflang-conflict", "i18n", "error", "Một mã hreflang trỏ tới nhi�
   }),
 );
 
+rule("hreflang-lang-mismatch", "i18n", "info", "hreflang khai báo ngôn ngữ khác với lang của trang đích (heuristic)", "Google xác định ngôn ngữ từ nội dung, không dùng thuộc tính lang; nhưng lệch nhau thường do gán nhầm URL trong hreflang. Kiểm lại URL có đúng bản ngôn ngữ đó không rồi sửa hreflang hoặc lang.", D.hreflang, (c) => {
+  const out = new Map();
+  for (const p of c.indexable) {
+    for (const h of p.facts.hreflangs) {
+      const code = h.hreflang?.toLowerCase();
+      if (!code || code === "x-default" || !h.abs) continue;
+      const t = c.lookup(stripHash(h.abs));
+      const lang = t?.facts?.lang?.trim().toLowerCase();
+      if (!lang || t.status !== 200) continue;
+      if (lang.split(/[-_]/)[0] !== code.split("-")[0] && !out.has(t.url)) out.set(t.url, `hreflang="${h.hreflang}" nhưng trang có lang="${t.facts.lang}" (khai báo ở ${p.url})`);
+    }
+  }
+  return [...out].map(([url, detail]) => ({ url, detail }));
+});
+
 rule("hreflang-x-default", "i18n", "info", "Bộ hreflang thiếu x-default", "Thêm hreflang=\"x-default\" trỏ về trang dành cho người dùng không khớp ngôn ngữ nào.", D.hreflang, (c) =>
   each(c.htmlPages, (p) => (p.facts.hreflangs.length && !p.facts.hreflangs.some((h) => h.hreflang.toLowerCase() === "x-default") ? "" : null)),
 );
@@ -652,8 +681,8 @@ rule("schema-deprecated", "structured-data", "info", "Loại structured data Goo
   return out;
 });
 
-rule("schema-on-noindex", "structured-data", "info", "Structured data trên trang noindex/không canonical (không đủ điều kiện rich result)", "Rich result chỉ áp dụng cho trang được index; bỏ qua nếu trang cố ý noindex.", D.sdGeneral, (c) =>
-  each(c.htmlPages, (p) => (!p.indexable && p.status === 200 && p.facts.jsonld.some((j) => j.ok) ? (p.noindex ? "noindex" : `canonical → ${p.canonical}`) : null)),
+rule("schema-on-noindex", "structured-data", "info", "Structured data trên trang noindex (không đủ điều kiện rich result)", "Rich result chỉ áp dụng cho trang được index; bỏ qua nếu trang cố ý noindex. Trang trùng có canonical sang bản chính thì Google khuyên giữ cùng structured data, không cần bỏ.", D.sdGeneral, (c) =>
+  each(c.htmlPages, (p) => (p.noindex && p.status === 200 && p.facts.jsonld.some((j) => j.ok) ? "noindex" : null)),
 );
 
 rule("site-name", "structured-data", "info", "Trang chủ chưa có WebSite structured data (site name)", "Thêm JSON-LD WebSite với name (tên site) và url (trang chủ) ở trang chủ để Google hiện đúng tên site; alternateName cho tên viết tắt.", D.siteNames, (c) => {
@@ -690,6 +719,29 @@ rule("favicon", "appearance", "warning", "Favicon không đạt yêu cầu của
   return good.length ? [] : out;
 });
 
+function brokenAssets(c, urls, kind) {
+  const bad = [];
+  for (const u of new Set(urls.filter(Boolean).map(stripHash))) {
+    const s = c.assetStatus?.get(u);
+    if (s?.kind === kind && (s.status >= 400 || s.status === 0)) bad.push(`${short(u, 80)} (${s.status || s.error})`);
+  }
+  return bad.length ? bad.slice(0, 3).join(", ") + (bad.length > 3 ? ` … +${bad.length - 3}` : "") : null;
+}
+
+function malformedHref(h) {
+  if (/^(javascript|mailto|tel|sms|data):|^#/i.test(h)) return false;
+  if (h.includes("\\")) return true;
+  if (/^(https?)\/\//i.test(h) || /^https?:\/?(?!\/)/i.test(h) || /^https?:\/{3,}/i.test(h)) return true;
+  if (/^(htp|htps|htttp|htttps|ttp|ttps|hhttp|hhttps|http\.|https\.):/i.test(h)) return true;
+  if (/^www\.[^/\s]+\.[a-z]{2,}/i.test(h)) return true;
+  try {
+    new URL(h, "https://x.invalid/");
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function brandOf(c) {
   const home = c.lookup(c.start);
   const site = home?.facts?.jsonld.filter((j) => j.ok).flatMap((j) => walk(j.data)).find((n) => [].concat(n.node["@type"]).includes("WebSite"))?.node.name;
@@ -717,6 +769,59 @@ function schemaFindings(c, level) {
   }
   return out;
 }
+
+const bot = (c, token) => c.aiBots?.find((b) => b.token === token);
+const robotsBlocked = (c, tokens) => tokens.map((t) => bot(c, t)).filter((b) => b && b.robots && !b.allowed).map((b) => `robots.txt chặn ${b.token}`);
+
+rule("ai-google-blocked", "ai", "error", "Googlebot không crawl được trang bắt đầu (không có trong AI Overviews/AI Mode)", "AI Overviews và AI Mode lấy nguồn từ chỉ mục Google Search: trang phải cho Googlebot crawl, được index và được hiện snippet. Gỡ Disallow cho Googlebot.", AI_DOC.google, (c) =>
+  robotsBlocked(c, ["Googlebot"]).map((detail) => ({ url: `${c.origin}/robots.txt`, detail })),
+);
+
+rule("ai-chatgpt-blocked", "ai", "warning", "robots.txt chặn OAI-SearchBot (không hiện trong ChatGPT search)", "OpenAI: site chặn OAI-SearchBot sẽ không được hiện trong câu trả lời ChatGPT search (chỉ còn link điều hướng). Cho phép OAI-SearchBot trong robots.txt và không chặn dải IP OpenAI công bố. Chặn GPTBot (huấn luyện) không ảnh hưởng.", AI_DOC.openai, (c) =>
+  robotsBlocked(c, ["OAI-SearchBot"]).map((detail) => ({ url: `${c.origin}/robots.txt`, detail })),
+);
+
+rule("ai-perplexity-blocked", "ai", "warning", "robots.txt chặn PerplexityBot (không hiện trong Perplexity)", "Perplexity khuyên cho phép PerplexityBot trong robots.txt và cho phép dải IP họ công bố để site xuất hiện trong kết quả. PerplexityBot không dùng để huấn luyện mô hình.", AI_DOC.perplexity, (c) =>
+  robotsBlocked(c, ["PerplexityBot"]).map((detail) => ({ url: `${c.origin}/robots.txt`, detail })),
+);
+
+rule("ai-claude-blocked", "ai", "warning", "robots.txt chặn Claude-SearchBot/Claude-User (giảm hiện diện trong Claude)", "Anthropic: chặn Claude-SearchBot làm site không được index cho tìm kiếm của Claude; chặn Claude-User làm Claude không đọc được trang khi người dùng hỏi trong Claude chat. Chặn ClaudeBot (huấn luyện) không ảnh hưởng hai việc này.", AI_DOC.anthropic, (c) =>
+  robotsBlocked(c, ["Claude-SearchBot", "Claude-User"]).map((detail) => ({ url: `${c.origin}/robots.txt`, detail })),
+);
+
+rule("ai-copilot-blocked", "ai", "warning", "robots.txt chặn Bingbot (không có trong Bing và Copilot)", "Copilot lấy nguồn từ chỉ mục Bing; cho Bingbot crawl và gửi sitemap qua Bing Webmaster Tools.", AI_DOC.bingMeta, (c) =>
+  robotsBlocked(c, ["Bingbot"]).map((detail) => ({ url: `${c.origin}/robots.txt`, detail })),
+);
+
+rule("ai-bot-http-blocked", "ai", "info", "Bot AI bị máy chủ/WAF chặn dù trình duyệt vào được (heuristic)", "Thử tải trang bắt đầu bằng user-agent chính thức của từng bot: trình duyệt nhận 200 còn bot nhận 4xx/5xx thường là do WAF/CDN (vd. Cloudflare chặn AI crawler, Bot Fight Mode). Kiểm cài đặt bot của CDN và cho phép bot theo dải IP nhà cung cấp công bố. Có thể báo nhầm nếu WAF chỉ chặn bot giả mạo (đúng IP thì vẫn vào được).", AI_DOC.perplexity, (c) =>
+  (c.aiBots ?? []).filter((b) => b.status != null && b.defaultStatus === 200 && (b.status >= 400 || b.status === 0)).map((b) => ({ url: c.start, detail: `${b.token} (${b.product}) nhận HTTP ${b.status || "lỗi kết nối"}` })),
+);
+
+rule("ai-nosnippet", "ai", "warning", "Trang chặn snippet (nosnippet / max-snippet:0) — không làm nguồn cho AI Overviews/AI Mode", "Google: nosnippet và max-snippet ngăn nội dung được dùng làm đầu vào trực tiếp cho AI Overviews/AI Mode; trang phải được hiện snippet mới đủ điều kiện. Chỉ giữ nếu cố ý; muốn giấu một đoạn thì dùng data-nosnippet cho đoạn đó.", AI_DOC.googleControls, (c) =>
+  each(c.indexable, (p) => robotsDirectives(p).filter((d) => d === "nosnippet" || /^max-snippet\s*:\s*0$/.test(d)).join(", ") || null),
+);
+
+rule("ai-copilot-excluded", "ai", "warning", "Trang bị loại khỏi Copilot (noarchive / ai-grounding:disallow)", "Bing: noarchive (không kèm nocache) = không link trong Chat/Copilot; ai-grounding:disallow = không dùng làm nguồn câu trả lời AI. Từ 1/2/2027 Microsoft thay noarchive/nocache bằng ai-training / ai-grounding; nếu chỉ muốn chặn huấn luyện thì dùng ai-training:disallow thay vì noarchive.", AI_DOC.bingAiPref, (c) =>
+  each(c.indexable, (p) => {
+    const d = bingDirectives(p);
+    if (d.some((x) => /^ai-grounding\s*:\s*disallow$/.test(x))) return "ai-grounding:disallow";
+    if (d.includes("noarchive") && !d.includes("nocache")) return "noarchive";
+    return null;
+  }),
+);
+
+rule("ai-copilot-limited", "ai", "info", "Trang giới hạn Copilot (nocache / ai-grounding:disallowextended)", "nocache: Copilot chỉ hiện URL, title, snippet. ai-grounding:disallowextended: chỉ dùng trong sản phẩm của Microsoft, không qua dịch vụ grounding cho bên thứ ba. Đúng ý thì bỏ qua.", AI_DOC.bingAiPref, (c) =>
+  each(c.indexable, (p) => {
+    const d = bingDirectives(p);
+    if (d.some((x) => /^ai-grounding\s*:\s*disallowextended$/.test(x))) return "ai-grounding:disallowextended";
+    if (d.includes("nocache")) return "nocache";
+    return null;
+  }),
+);
+
+rule("ai-raw-html-thin", "ai", "info", "Nội dung chính chỉ có sau khi chạy JavaScript (heuristic)", "Google render được JavaScript; OpenAI, Perplexity, Anthropic không công bố bot của họ có chạy JavaScript hay không. Render phía server (SSR/SSG) nội dung chính để mọi bot đọc được ngay trong HTML.", AI_DOC.google, (c) =>
+  each(c.indexable, (p) => (p.facts.words < 30 && p.facts.scripts > 0 && !p.facts.headings.some((h) => h.text) ? `${p.facts.words} từ trong HTML gốc` : null)),
+);
 
 export const RULES = R;
 

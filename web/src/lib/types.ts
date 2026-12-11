@@ -60,7 +60,39 @@ export type PageSummary = {
   schema: string[];
   og: { title: string | null; description: string | null; image: string | null } | null;
   resources: { css: number; js: number } | null;
+  inlinks?: number;
+  ilr?: number | null;
   issues: string[];
+};
+
+export type AiBot = {
+  token: string;
+  owner: string;
+  product: string;
+  purpose: "search" | "user" | "training";
+  robots: boolean;
+  allowed: boolean;
+  status: number | null;
+  defaultStatus: number | null;
+  doc: string;
+};
+
+export type AiReport = {
+  score: number;
+  summary: Record<Severity, number>;
+  bots: AiBot[];
+  eligible: { indexable: number; google: number; copilot: number; dataNosnippet: number };
+  robots: { contentSignal: string[]; aiTraining: string | null };
+  docs: Record<string, string>;
+};
+
+export type Stats = {
+  pages: { healthy: number; issues: number; broken: number; redirect: number; blocked: number; robotsBlocked: number };
+  status: Record<string, number>;
+  depth: Record<string, number>;
+  inlinks: { label: string; count: number }[];
+  schema: { indexable: number; withSchema: number; types: { type: string; count: number }[] };
+  assets: { checked: number; broken: number };
 };
 
 export type Report = {
@@ -86,6 +118,8 @@ export type Report = {
     favicon: { href: string; status: number; type: string; size: { w?: number; h?: number; svg?: boolean } | null }[];
     canonical: string | null;
   };
+  stats?: Stats;
+  ai?: AiReport | null;
   pages: PageSummary[];
 };
 

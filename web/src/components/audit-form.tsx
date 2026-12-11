@@ -17,7 +17,7 @@ const PAGE_OPTIONS = [
   { value: "300", label: "300 trang" },
 ];
 
-const PHASES = ["robots", "sitemap", "pages", "links", "probes", "site", "rules", "psi"];
+const PHASES = ["robots", "sitemap", "pages", "links", "assets", "probes", "site", "ai", "rules", "psi"];
 
 export function AuditForm({ initialUrl = "", onDone }: { initialUrl?: string; onDone: (r: AuditResult) => void }) {
   const [input, setInput] = useState<AuditInput>({ url: initialUrl, mode: "site", maxPages: 60, psi: false, keyword: "", ua: "default" });

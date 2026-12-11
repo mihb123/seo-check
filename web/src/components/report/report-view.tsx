@@ -13,6 +13,8 @@ import { HistoryList } from "@/components/history-list";
 import { PageSheet } from "./page-sheet";
 import { PagesTable } from "./pages-table";
 import { SiteInfo } from "./site-info";
+import { StatsView } from "./stats-view";
+import { AiView } from "./ai-view";
 import { TaskList } from "./task-list";
 
 function median(xs: number[]) {
@@ -36,6 +38,8 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
   const [group, setGroup] = useQueryState("group", "all");
   const [sev, setSev] = useQueryState("sev", "all");
   const [open, setOpen] = useQueryState("page", "");
+  const [, setShow] = useQueryState("show", "all");
+  const [aiSev, setAiSev] = useQueryState("aisev", "all");
 
   useEffect(() => {
     if (cached) return;
@@ -70,8 +74,9 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
 
   const cmp = data?.compare;
   const okPages = report.pages.filter((p) => p.status === 200);
-  const rules = group === "all" ? report.rules : report.rules.filter((r) => r.group === group);
-  const top = report.rules.slice(0, 3);
+  const mainRules = report.rules.filter((r) => r.group !== "ai");
+  const rules = group === "all" ? mainRules : mainRules.filter((r) => r.group === group);
+  const top = mainRules.slice(0, 3);
   const openPage = (url: string) => setOpen(url);
   const pageForSheet = open ? (report.pages.find((p) => p.url === open) ?? null) : null;
 
@@ -116,6 +121,11 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
             <span className="rounded-md bg-danger-soft px-2 py-0.5 text-danger">{report.summary.error} lỗi</span>
             <span className="rounded-md bg-warning-soft px-2 py-0.5 text-warning">{report.summary.warning} cảnh báo</span>
             <span className="rounded-md bg-info-soft px-2 py-0.5 text-info">{report.summary.info} gợi ý</span>
+            {report.ai && (
+              <button type="button" onClick={() => setTab("ai")} className="rounded-md border px-2 py-0.5 hover:bg-surface">
+                Tìm kiếm AI <span className="font-medium tabular-nums">{report.ai.score}</span>
+              </button>
+            )}
             {cmp && (
               <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5", cmp.delta >= 0 ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
                 {cmp.delta >= 0 ? <TrendingUpIcon className="size-3.5" aria-hidden /> : <TrendingDownIcon className="size-3.5" aria-hidden />}
@@ -193,6 +203,8 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="tasks">Việc cần làm ({rules.length})</TabsTrigger>
           <TabsTrigger value="pages">Trang ({report.pages.length})</TabsTrigger>
+          {report.ai && <TabsTrigger value="ai">Tìm kiếm AI</TabsTrigger>}
+          <TabsTrigger value="stats">Chỉ số</TabsTrigger>
           <TabsTrigger value="site">Website</TabsTrigger>
           {cmp && <TabsTrigger value="compare">So sánh</TabsTrigger>}
           <TabsTrigger value="history">Lịch sử</TabsTrigger>
@@ -211,6 +223,14 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
         </TabsContent>
         <TabsContent value="pages" className="mt-4">
           <PagesTable pages={report.pages} onOpen={openPage} />
+        </TabsContent>
+        {report.ai && (
+          <TabsContent value="ai" className="mt-4">
+            <AiView ai={report.ai} rules={report.rules.filter((r) => r.group === "ai")} sev={aiSev} onSev={setAiSev} onOpenPage={openPage} />
+          </TabsContent>
+        )}
+        <TabsContent value="stats" className="mt-4">
+          <StatsView report={report} onFilterPages={(f) => (setShow(f), setTab("pages"))} onOpenPage={openPage} />
         </TabsContent>
         <TabsContent value="site" className="mt-4">
           <SiteInfo report={report} />

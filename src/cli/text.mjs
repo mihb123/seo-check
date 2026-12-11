@@ -32,10 +32,57 @@ export function ruleBlock(r, limit = 5) {
   return lines.join("\n");
 }
 
+export function statsBlock(report) {
+  const st = report.stats;
+  if (!st || report.pagesCrawled <= 1) return "";
+  const kv = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join(" · ");
+  const pg = st.pages;
+  const top = report.pages.filter((p) => p.indexable && p.ilr != null).sort((a, b) => b.ilr - a.ilr).slice(0, 3);
+  const lines = [
+    pc.bold("Chỉ số"),
+    `  Trang crawl     ${pc.green(`${pg.healthy} ổn`)} · ${pc.yellow(`${pg.issues} có lỗi/cảnh báo`)} · ${pc.red(`${pg.broken} hỏng`)} · ${pg.redirect} redirect · ${pg.blocked} không index${pg.robotsBlocked ? ` · ${pg.robotsBlocked} URL bị robots.txt chặn` : ""}`,
+    `  Mã HTTP         ${kv(st.status)}`,
+    `  Độ sâu (click)  ${kv(st.depth)}`,
+    `  Link vào/trang  ${st.inlinks.map((b) => `${b.label}: ${b.count}`).join(" · ")} ${pc.dim("(trang index được)")}`,
+    `  Structured data ${st.schema.withSchema}/${st.schema.indexable} trang index được${st.schema.types.length ? pc.dim(` — ${st.schema.types.slice(0, 6).map((t) => `${t.type} ${t.count}`).join(", ")}`) : ""}`,
+    `  Ảnh/CSS/JS      ${st.assets.checked} đã kiểm, ${st.assets.broken ? pc.red(`${st.assets.broken} lỗi`) : "0 lỗi"}`,
+  ];
+  if (top.length) lines.push(`  Link Rank cao   ${top.map((p) => `${new URL(p.url).pathname} ${p.ilr}`).join(" · ")}`);
+  return lines.join("\n");
+}
+
+const PURPOSE = { search: "tìm kiếm", user: "người dùng hỏi", training: "huấn luyện" };
+
+export function aiBlock(report, limit = 5) {
+  const ai = report.ai;
+  if (!ai) return "";
+  const s = ai.summary;
+  const e = ai.eligible;
+  const lines = [
+    `${pc.bold("Tìm kiếm AI")} ${pc.dim("(điểm riêng, không tính vào điểm Google)")} ${scoreText(ai.score)}/100 ${bar(ai.score)}  ${pc.red(`${s.error} lỗi`)} · ${pc.yellow(`${s.warning} cảnh báo`)} · ${pc.cyan(`${s.info} gợi ý`)}`,
+    `  Đủ điều kiện làm nguồn: AI Overviews/AI Mode ${e.google}/${e.indexable} trang · Copilot ${e.copilot}/${e.indexable} trang${e.dataNosnippet ? pc.dim(` · ${e.dataNosnippet} trang có data-nosnippet`) : ""}`,
+  ];
+  for (const b of ai.bots) {
+    const robots = !b.robots ? pc.dim("robots: không áp dụng") : b.allowed ? pc.green("robots: cho phép") : (b.purpose === "training" ? pc.dim : pc.red)("robots: chặn");
+    const http = b.status == null ? "" : b.status === 200 ? pc.green(` · HTTP ${b.status}`) : pc.yellow(` · HTTP ${b.status || "lỗi"}`);
+    lines.push(`  ${b.token.padEnd(17)} ${pc.dim(`${b.product} (${PURPOSE[b.purpose]})`.padEnd(52))} ${robots}${http}`);
+  }
+  if (ai.robots.contentSignal.length) lines.push(`  Content-Signal: ${ai.robots.contentSignal.join(" | ")}`);
+  if (ai.robots.aiTraining) lines.push(`  robots.txt __usage_ai-training: ${ai.robots.aiTraining}`);
+  const rules = report.rules.filter((r) => r.group === "ai");
+  for (const r of rules) lines.push("", ruleBlock(r, limit));
+  lines.push("", pc.dim("  Chặn bot huấn luyện (GPTBot, ClaudeBot, Google-Extended) không ảnh hưởng việc xuất hiện trong câu trả lời AI. Không chấm llms.txt: Google nói Search không dùng."));
+  return lines.join("\n");
+}
+
 export function fullText(report, { limit = 5, cmp } = {}) {
-  const out = [header(report, cmp), "", pc.bold("Việc cần làm (ưu tiên theo ảnh hưởng)")];
-  if (!report.rules.length) out.push(pc.green("  Không có vấn đề nào."));
-  for (const r of report.rules) out.push("", ruleBlock(r, limit));
+  const stats = statsBlock(report);
+  const main = report.rules.filter((r) => r.group !== "ai");
+  const out = [header(report, cmp), ...(stats ? ["", stats] : []), "", pc.bold("Việc cần làm (ưu tiên theo ảnh hưởng)")];
+  if (!main.length) out.push(pc.green("  Không có vấn đề nào."));
+  for (const r of main) out.push("", ruleBlock(r, limit));
+  const ai = aiBlock(report, limit);
+  if (ai) out.push("", ai);
   if (cmp) {
     if (cmp.fixed.length) out.push("", pc.green(pc.bold("Đã hết so với lần trước")), ...cmp.fixed.map((f) => `  ✓ ${f.title} ${pc.dim(`[${f.id}]`)}`));
     if (cmp.added.length) out.push("", pc.red(pc.bold("Mới xuất hiện")), ...cmp.added.map((f) => `  + ${f.title} ${pc.dim(`[${f.id}]`)}`));
@@ -73,6 +120,7 @@ export function pageBlock(p, rulesById) {
     for (const h of p.headings.slice(0, 20)) lines.push(`${"  ".repeat(h.level - 1)}${pc.dim(`H${h.level}`)} ${h.text || pc.red("(rỗng)")}`);
     lines.push("");
   }
+  if (p.ilr != null) lines.push(`Link nội bộ trỏ vào: ${p.inlinks} trang · Internal Link Rank ${p.ilr}/100`);
   if (p.images) lines.push(`Ảnh: ${p.images.total} (${p.images.noAlt ? pc.yellow(`${p.images.noAlt} thiếu alt`) : "đủ alt"}) · Link: ${p.links.internal} nội bộ, ${p.links.external} ngoài · ${p.words} từ · CSS ${p.resources.css}, JS ${p.resources.js}`);
   if (p.schema?.length) lines.push(`Structured data: ${p.schema.join(", ")}`);
   if (p.hreflang?.length) lines.push(`hreflang: ${p.hreflang.map((h) => h.lang).join(", ")}`);

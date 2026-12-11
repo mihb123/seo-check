@@ -9,13 +9,14 @@ import { useQueryState } from "@/lib/router";
 import type { PageSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Key = "url" | "status" | "issues" | "words" | "ttfb" | "bytes";
+type Key = "url" | "status" | "issues" | "ilr" | "words" | "ttfb" | "bytes";
 const COLS: { key: Key; label: string; className?: string }[] = [
   { key: "url", label: "Trang" },
   { key: "status", label: "HTTP", className: "w-20" },
   { key: "issues", label: "Vấn đề", className: "w-24 text-right" },
-  { key: "words", label: "Số từ", className: "hidden w-20 text-right md:table-cell" },
-  { key: "ttfb", label: "Phản hồi", className: "hidden w-24 text-right sm:table-cell" },
+  { key: "ilr", label: "Link Rank", className: "hidden w-28 text-right sm:table-cell" },
+  { key: "words", label: "Số từ", className: "hidden w-20 text-right lg:table-cell" },
+  { key: "ttfb", label: "Phản hồi", className: "hidden w-24 text-right md:table-cell" },
   { key: "bytes", label: "Dung lượng", className: "hidden w-28 text-right lg:table-cell" },
 ];
 const SIZES = [
@@ -24,7 +25,7 @@ const SIZES = [
   { value: "100", label: "100 / trang" },
 ];
 
-const value = (p: PageSummary, k: Key) => (k === "url" ? p.url : k === "issues" ? p.issues.length : p[k]);
+const value = (p: PageSummary, k: Key) => (k === "url" ? p.url : k === "issues" ? p.issues.length : k === "ilr" ? (p.ilr ?? 0) : p[k]);
 
 function StatusCell({ p }: { p: PageSummary }) {
   const color = p.status >= 400 || p.status === 0 ? "text-danger" : p.redirect.length ? "text-warning" : "text-success";
@@ -44,8 +45,11 @@ const PageRow = memo(function PageRow({ p, onOpen }: { p: PageSummary; onOpen: (
         <StatusCell p={p} />
       </TableCell>
       <TableCell className={cn("text-right tabular-nums", p.issues.length ? "text-warning" : "text-muted-foreground")}>{p.issues.length}</TableCell>
-      <TableCell className="hidden text-right tabular-nums md:table-cell">{p.words}</TableCell>
-      <TableCell className={cn("hidden text-right tabular-nums sm:table-cell", p.ttfb > 800 && "text-warning")}>{formatMs(p.ttfb)}</TableCell>
+      <TableCell className="hidden text-right tabular-nums sm:table-cell" title={p.inlinks != null ? `${p.inlinks} trang trỏ link vào` : undefined}>
+        {p.ilr ?? "—"}
+      </TableCell>
+      <TableCell className="hidden text-right tabular-nums lg:table-cell">{p.words}</TableCell>
+      <TableCell className={cn("hidden text-right tabular-nums md:table-cell", p.ttfb > 800 && "text-warning")}>{formatMs(p.ttfb)}</TableCell>
       <TableCell className="hidden text-right tabular-nums lg:table-cell">{formatBytes(p.bytes)}</TableCell>
     </TableRow>
   );

@@ -5,7 +5,7 @@ import { audit, normalizeUrl } from "../core/audit.mjs";
 import { compare, GROUPS, SEV, toMarkdown } from "../core/report.mjs";
 import * as history from "../node/history.mjs";
 import { openWeb } from "./web.mjs";
-import { fullText, header, pageBlock, ruleBlock } from "./text.mjs";
+import { aiBlock, fullText, header, pageBlock, ruleBlock } from "./text.mjs";
 
 const cancelled = (v) => {
   if (p.isCancel(v)) {
@@ -102,13 +102,15 @@ async function browseRules(rules) {
 async function menu(state) {
   const { report, id, cmp } = state;
   const rulesById = new Map(report.rules.map((r) => [r.id, r]));
+  const main = report.rules.filter((r) => r.group !== "ai");
   console.log(`\n${header(report, cmp)}\n`);
   while (true) {
     const action = cancelled(
       await p.select({
         message: "Làm gì tiếp?",
         options: [
-          { value: "tasks", label: `Việc cần làm (${report.rules.length})`, hint: "ưu tiên theo ảnh hưởng" },
+          { value: "tasks", label: `Việc cần làm (${main.length})`, hint: "ưu tiên theo ảnh hưởng" },
+          ...(report.ai ? [{ value: "ai", label: `Tìm kiếm AI — ${report.ai.score}`, hint: "AI Overviews, ChatGPT, Perplexity, Claude, Copilot" }] : []),
           { value: "groups", label: "Xem theo nhóm" },
           { value: "page", label: "Xem chi tiết một trang", hint: "SERP preview, heading, vấn đề" },
           ...(cmp ? [{ value: "compare", label: "So với lần trước", hint: `${cmp.delta >= 0 ? "+" : ""}${cmp.delta} điểm` }] : []),
@@ -122,7 +124,8 @@ async function menu(state) {
     );
     if (action === "exit") return "exit";
     if (action === "again") return "again";
-    if (action === "tasks") await browseRules(report.rules);
+    if (action === "tasks") await browseRules(main);
+    if (action === "ai") console.log(`\n${aiBlock(report, 10)}\n`);
     if (action === "all") console.log(`\n${fullText(report, { cmp })}\n`);
     if (action === "groups") {
       const g = cancelled(

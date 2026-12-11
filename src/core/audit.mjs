@@ -6,6 +6,9 @@ import { prepare, runRules } from "./rules/index.mjs";
 import { walk } from "./rules/schema.mjs";
 import { snippet } from "./serp.mjs";
 import { keywordCheck } from "./keyword.mjs";
+import { linkRank, siteStats } from "./stats.mjs";
+import { AI_DOC, bingDirectives, probeBots, robotsAiSignals } from "./ai.mjs";
+import { robotsDirectives } from "./crawl.mjs";
 
 export const DEFAULTS = { maxPages: 60, sitemapSample: 20, concurrency: 4, psi: false, ua: "default", only: [], skip: [], ignore: [], keyword: "" };
 
@@ -18,7 +21,7 @@ export function normalizeUrl(input) {
   return url.href;
 }
 
-function pageSummary(p, findingsByUrl) {
+function pageSummary(p, findingsByUrl, ctx, ilr) {
   const f = p.facts;
   const types = new Set();
   for (const j of f?.jsonld ?? []) if (j.ok) for (const n of walk(j.data)) for (const t of [].concat(n.node["@type"])) types.add(String(t));
@@ -49,7 +52,25 @@ function pageSummary(p, findingsByUrl) {
     schema: [...types],
     og: f ? { title: f.og["og:title"] ?? null, description: f.og["og:description"] ?? null, image: f.og["og:image"] ?? null } : null,
     resources: f ? { css: f.stylesheets.length, js: f.scriptSrcs.length } : null,
+    inlinks: ctx.inlinks.get(p.url)?.size ?? 0,
+    ilr: ilr.get(p.url) ?? null,
     issues: findingsByUrl.get(p.url) ?? [],
+  };
+}
+
+function aiSummary(ctx, score) {
+  const ok = ctx.indexable.filter((p) => !robotsDirectives(p).some((d) => d === "nosnippet" || /^max-snippet\s*:\s*0$/.test(d)));
+  const copilot = ok.filter((p) => {
+    const d = bingDirectives(p);
+    return !d.some((x) => /^ai-grounding\s*:\s*disallow$/.test(x)) && !(d.includes("noarchive") && !d.includes("nocache"));
+  });
+  return {
+    score,
+    summary: { error: 0, warning: 0, info: 0 },
+    bots: ctx.aiBots,
+    eligible: { indexable: ctx.indexable.length, google: ok.length, copilot: copilot.length, dataNosnippet: ctx.indexable.filter((p) => p.facts.dataNosnippet).length },
+    robots: robotsAiSignals(ctx.robots.body),
+    docs: AI_DOC,
   };
 }
 
@@ -62,6 +83,10 @@ export async function audit(input, options = {}, onProgress = () => {}) {
   const raw = await crawl(client, start, { maxPages: opts.maxPages, sitemapSample: opts.sitemapSample, log: onProgress });
   onProgress({ phase: "rules", message: "Chấm luật" });
   const ctx = prepare(raw);
+  if (opts.maxPages > 1) {
+    onProgress({ phase: "ai", message: "Kiểm bot AI (Google, Bing, ChatGPT, Perplexity, Claude)" });
+    ctx.aiBots = await probeBots(raw.start, raw.robots.parsed, raw.lookup(raw.start)?.status ?? null);
+  }
   let results = runRules(ctx, { only: opts.only, skip: opts.skip });
   if (opts.keyword) results.push(...keywordCheck(ctx, opts.keyword));
   if (opts.psi) {
@@ -80,6 +105,7 @@ export async function audit(input, options = {}, onProgress = () => {}) {
     if (!list.includes(r.id)) list.push(r.id);
   }
   const home = raw.lookup(raw.start);
+  const ilr = ctx.pages.length > 1 ? linkRank(ctx) : new Map();
   const report = {
     version: 2,
     url: raw.start,
@@ -94,6 +120,7 @@ export async function audit(input, options = {}, onProgress = () => {}) {
     score: sc.score,
     groups: GROUPS.map((g) => ({ ...g, score: sc.byGroup[g.id] ?? 100, issues: results.filter((r) => r.findings.length && groupOf(r) === g.id).length })),
     summary: { error: 0, warning: 0, info: 0 },
+    ai: ctx.aiBots ? aiSummary(ctx, sc.ai) : null,
     rules: [],
     passed: [],
     site: {
@@ -104,7 +131,8 @@ export async function audit(input, options = {}, onProgress = () => {}) {
       favicon: raw.favicon.icons.map((i) => ({ href: i.href, status: i.status, type: i.type, size: i.size })),
       canonical: home ? canonicalOf(home) : null,
     },
-    pages: ctx.pages.map((p) => pageSummary(p, findingsByUrl)),
+    stats: siteStats(ctx, results),
+    pages: ctx.pages.map((p) => pageSummary(p, findingsByUrl, ctx, ilr)),
   };
   for (const r of results) {
     const { id, cat, sev, title, fix, doc, findings, heuristic } = r;
@@ -112,7 +140,8 @@ export async function audit(input, options = {}, onProgress = () => {}) {
       report.passed.push({ id, title, group: groupOf(r) });
       continue;
     }
-    report.summary[sev]++;
+    if (groupOf(r) !== "ai") report.summary[sev]++;
+    else if (report.ai) report.ai.summary[sev]++;
     report.rules.push({ id, cat, group: groupOf(r), sev, title, fix, doc, heuristic: !!heuristic, impact: sc.impact[id] ?? 0, count: findings.length, findings });
   }
   report.rules.sort((a, b) => b.impact - a.impact || b.count - a.count);

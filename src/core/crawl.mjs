@@ -10,11 +10,12 @@ export const stripHash = (u) => {
   return x.href;
 };
 
-const COLON_DIRECTIVES = new Set(["unavailable_after", "max-snippet", "max-image-preview", "max-video-preview"]);
+const COLON_DIRECTIVES = new Set(["unavailable_after", "max-snippet", "max-image-preview", "max-video-preview", "ai-grounding", "ai-training"]);
 
-export function robotsDirectives(page) {
+export function robotsDirectives(page, bot = "googlebot") {
   const out = [];
-  for (const m of page.facts?.robotsMeta ?? []) out.push(...m.content.toLowerCase().split(",").map((s) => s.trim()));
+  const metas = bot === "googlebot" ? (page.facts?.robotsMeta ?? []) : [...(page.facts?.robotsMeta ?? []).filter((m) => m.name === "robots"), ...(page.facts?.[`${bot.replace(/bot$/, "")}Meta`] ?? [])];
+  for (const m of metas) out.push(...m.content.toLowerCase().split(",").map((s) => s.trim()));
   let ua = null;
   for (const raw of (page.headers?.["x-robots-tag"] ?? "").toLowerCase().split(",")) {
     let s = raw.trim();
@@ -23,7 +24,7 @@ export function robotsDirectives(page) {
       ua = m[1];
       s = m[2].trim();
     }
-    if (s && (!ua || ua === "googlebot")) out.push(s);
+    if (s && (!ua || ua === bot)) out.push(s);
   }
   return out;
 }
@@ -43,7 +44,7 @@ export function isHtml(res) {
 
 const headerObj = (h) => Object.fromEntries([...h.entries()].map(([k, v]) => [k.toLowerCase(), v]));
 
-export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, linkCheck = 200, log = () => {} } = {}) {
+export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, linkCheck = 200, assetCheck = 200, log = () => {} } = {}) {
   const startUrl = stripHash(start);
   const origin = new URL(startUrl).origin;
   const host = new URL(startUrl).host;
@@ -109,6 +110,21 @@ export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, 
     await Promise.all(batch.map(visit));
   }
 
+  const seen = new Map([[startUrl, 0]]);
+  const queue = [startUrl];
+  while (queue.length) {
+    const cur = queue.shift();
+    const p = pages.get(cur);
+    const next = p?.chain?.length && sameSite(p.finalUrl) ? [stripHash(p.finalUrl)] : [];
+    for (const a of p?.facts?.anchors ?? []) if (a.abs && sameSite(a.abs)) next.push(stripHash(a.abs));
+    for (const u of next) {
+      if (seen.has(u) || !pages.has(u)) continue;
+      seen.set(u, seen.get(cur) + 1);
+      queue.push(u);
+    }
+  }
+  for (const p of pages.values()) p.depth = seen.get(p.url) ?? null;
+
   const unvisited = frontier.map((f) => f.url).filter((u) => inlinks.has(u)).slice(0, linkCheck);
   log({ phase: "links", message: `Kiểm ${unvisited.length} link nội bộ chưa crawl` });
   const linkStatus = new Map();
@@ -117,6 +133,31 @@ export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, 
       let r = await client.get(u, { method: "HEAD" });
       if (r.status === 405 || r.status === 501 || r.status === 0) r = await client.get(u);
       linkStatus.set(u, { status: r.status, chain: r.chain, finalUrl: r.finalUrl });
+    }),
+  );
+
+  const baseHost = new URL(startUrl).hostname.replace(/^www\./, "");
+  const ownAsset = (u) => {
+    try {
+      const x = new URL(u);
+      return /^https?:$/.test(x.protocol) && (x.host === host || x.hostname === baseHost || x.hostname.endsWith(`.${baseHost}`));
+    } catch {
+      return false;
+    }
+  };
+  const assetKinds = new Map();
+  for (const p of pages.values()) {
+    for (const i of p.facts?.images ?? []) if (i.abs && ownAsset(i.abs) && !assetKinds.has(stripHash(i.abs))) assetKinds.set(stripHash(i.abs), "img");
+    for (const a of [...(p.facts?.stylesheets ?? []), ...(p.facts?.scriptSrcs ?? [])]) if (ownAsset(a) && !assetKinds.has(stripHash(a))) assetKinds.set(stripHash(a), "resource");
+  }
+  const assetList = [...assetKinds.keys()].filter((a) => !robots || isAllowed(robots, a)).slice(0, assetCheck);
+  log({ phase: "assets", message: `Kiểm ${assetList.length} ảnh/CSS/JS nội bộ` });
+  const assetStatus = new Map();
+  await Promise.all(
+    assetList.map(async (u) => {
+      let r = await client.get(u, { method: "HEAD" });
+      if (r.status === 405 || r.status === 501 || r.status === 0 || r.status === 403) r = await client.get(u);
+      assetStatus.set(u, { kind: assetKinds.get(u), status: r.status, error: r.error ?? null });
     }),
   );
 
@@ -190,6 +231,7 @@ export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, 
     inlinks,
     blocked,
     linkStatus,
+    assetStatus,
     soft404: { url: rand, status: soft404.status, chain: soft404.chain, html: isHtml(soft404) },
     variants: { ...variants, res: { http, www, slash, upper } },
     favicon: { ico: favicon.status, icons },

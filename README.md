@@ -40,6 +40,10 @@ Tuỳ chọn hay dùng: `--max-pages=150`, `--psi` (Core Web Vitals qua PageSpee
 | Đa ngôn ngữ | hreflang, lang |
 | Dữ liệu có cấu trúc | JSON-LD hợp lệ, thuộc tính bắt buộc, loại đã bị Google bỏ |
 | Hiệu năng | Core Web Vitals (CrUX), Lighthouse, ảnh lazy/kích thước |
+| Tìm kiếm AI (điểm riêng) | bot AI Overviews/AI Mode, Copilot, ChatGPT, Perplexity, Claude: robots.txt, WAF, nosnippet, noarchive/ai-grounding |
+
+- Tab **Chỉ số**: phân loại trang crawl, mã HTTP, độ sâu click, số trang trỏ link vào, Internal Link Rank (PageRank nội bộ 0–100), độ phủ structured data, ảnh/CSS/JS lỗi.
+- Tab **Tìm kiếm AI**: luật chỉ dựa trên tài liệu chính thức (`src/core/ai.mjs` → `AI_DOC`); không cộng vào điểm SEO Google. Không chấm llms.txt (Google: Search không dùng).
 
 - Mức: Lỗi (trọng số 10) › Cảnh báo (4) › Gợi ý (1); ảnh hưởng = trọng số × (0.4 + 0.6 × tỉ lệ trang dính). Điểm = 100 − Σ ảnh hưởng. Dải: ≥ 80 tốt, 40–79 cần cải thiện, < 40 kém.
 - Điểm là heuristic của tool, không phải số liệu Google. Luật nào Google không đưa ngưỡng thì ghi "heuristic" và để mức Gợi ý.
@@ -49,7 +53,7 @@ Tuỳ chọn hay dùng: `--max-pages=150`, `--psi` (Core Web Vitals qua PageSpee
 
 | Thư mục | Vai trò |
 |---|---|
-| `src/core/` | lõi, không phụ thuộc Node (chạy được trong Worker): `http` fetch + chuỗi redirect, `robots`, `sitemap`, `parse` (HTML → dữ liệu trang), `crawl`, `rules/` (luật + structured data), `serp` (độ rộng pixel), `keyword`, `psi`, `report` (điểm, nhóm, so sánh, markdown), `audit` (điều phối, trả báo cáo JSON) |
+| `src/core/` | lõi, không phụ thuộc Node (chạy được trong Worker): `http` fetch + chuỗi redirect, `robots`, `sitemap`, `parse` (HTML → dữ liệu trang), `crawl`, `rules/` (luật + structured data), `serp` (độ rộng pixel), `keyword`, `psi`, `report` (điểm, nhóm, so sánh, markdown), `stats` (chỉ số, Internal Link Rank), `ai` (bot AI, tín hiệu AI), `audit` (điều phối, trả báo cáo JSON) |
 | `src/node/history.mjs` | lưu/đọc lịch sử trên đĩa |
 | `src/cli/` | text output, chế độ tương tác (`@clack/prompts`), mở web |
 | `src/server/` | HTTP server: `POST /api/audit` (NDJSON tiến độ + báo cáo), `/api/history…`, `.md`, phục vụ `dist/web` |
