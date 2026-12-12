@@ -28,6 +28,7 @@
 5. Kiểm ảnh/CSS/JS cùng domain gốc, gồm subdomain (thêm trường hợp 403 cũng thử `GET`).
 6. Tải URL canonical/hreflang chưa crawl.
 7. Thử URL ngẫu nhiên (soft 404), bản `http://`, bản www/không-www, thêm/bớt `/` cuối, đường dẫn viết hoa, favicon.
+8. Đo lại TTFB tuần tự, mỗi trang 3 lần, cho tối đa 10 trang chậm nhất vượt 800 ms; lấy trung vị. Chưa tới nửa số đó còn chậm thì bỏ qua các trang chậm còn lại (mới đo 1 lần).
 
 ## Giới hạn
 
@@ -50,7 +51,4 @@
 - Canonical chỉ tính khi nằm trong `<head>` hợp lệ; thẻ lạ trong `<head>` làm các thẻ sau bị coi là nằm ngoài (luật `head-broken`).
 - Trang bắt đầu luôn được tải kể cả khi robots.txt chặn (có luật `robots-blocks-home`).
 - `linkStatus`, `assetStatus`, `inlinks`, `blocked` là `Map`/`Set`, chỉ dùng trong lõi, không có trong báo cáo JSON.
-
-## Còn để lại
-
-- TTFB đo một lần trong lúc crawl song song nên dao động: [#3](https://github.com/mihb123/seo-check/issues/3).
+- Huỷ giữa chừng: truyền `signal` vào `audit()`; mọi request dừng và `audit()` ném lỗi.

@@ -52,7 +52,7 @@ if (a.help || a.h || cmd === "help") {
 }
 
 if (cmd === "rules") {
-  for (const r of RULES) console.log(`${r.sev.padEnd(7)} ${r.cat.padEnd(15)} ${r.id.padEnd(26)} ${r.title}`);
+  for (const r of RULES) console.log(`${r.sev.padEnd(7)} ${r.cat.padEnd(15)} ${r.id.padEnd(26)} ${r.title}${r.heuristic ? pc.dim(" · heuristic") : ""}`);
   process.exit(0);
 }
 

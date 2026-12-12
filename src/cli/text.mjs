@@ -51,9 +51,9 @@ export function statsBlock(report) {
     `  Structured data ${st.schema.withSchema}/${st.schema.indexable} trang index được${st.schema.types.length ? pc.dim(` — ${st.schema.types.slice(0, 6).map((t) => `${t.type} ${t.count}`).join(", ")}`) : ""}`,
     `  Ảnh/CSS/JS      ${st.assets.checked} đã kiểm, ${st.assets.broken ? pc.red(`${st.assets.broken} lỗi`) : "0 lỗi"}`,
   ];
-  const perf = perfLines(report);
-  if (perf.length) lines.push(pc.bold("Hiệu năng"), ...perf.map((l) => `  ${l}`));
   if (top.length) lines.push(`  Link Rank cao   ${top.map((p) => `${new URL(p.url).pathname} ${p.ilr}`).join(" · ")}`);
+  const perf = perfLines(report);
+  if (perf.length) lines.push("", pc.bold("Hiệu năng"), ...perf.map((l) => `  ${l}`));
   return lines.join("\n");
 }
 

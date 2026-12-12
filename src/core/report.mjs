@@ -196,7 +196,7 @@ export function toMarkdown(report, { limit = 20 } = {}) {
     "|---|---|---|---|",
   ];
   const rules = report.rules.filter((r) => r.group !== "ai").sort((a, b) => ORDER[a.sev] - ORDER[b.sev] || b.impact - a.impact);
-  for (const r of rules) out.push(`| ${SEV[r.sev].label} | [${r.title}](${r.doc}) \`${r.id}\` | ${r.count} | ${r.fix.replace(/\|/g, "\\|")} |`);
+  for (const r of rules) out.push(`| ${SEV[r.sev].label} | [${r.title}](${r.doc}) \`${r.id}\`${r.heuristic ? " · heuristic" : ""} | ${r.count} | ${r.fix.replace(/\|/g, "\\|")} |`);
   for (const r of rules) {
     out.push("", `### ${SEV[r.sev].label}: ${r.title} (\`${r.id}\`)`, "");
     for (const f of r.findings.slice(0, limit)) out.push(`- ${f.url}${f.detail ? ` — ${f.detail}` : ""}`);

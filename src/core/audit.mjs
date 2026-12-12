@@ -83,20 +83,21 @@ export async function audit(input, options = {}, onProgress = () => {}) {
   const start = normalizeUrl(input);
   const t0 = performance.now();
   const ua = UA[opts.ua] ?? opts.ua ?? UA.default;
-  const client = createClient({ ua, concurrency: opts.concurrency });
+  const client = createClient({ ua, concurrency: opts.concurrency, signal: opts.signal });
   const raw = await crawl(client, start, { maxPages: opts.maxPages, sitemapSample: opts.sitemapSample, log: onProgress });
   onProgress({ phase: "rules", message: "Chấm luật" });
   const ctx = prepare(raw);
   if (opts.maxPages > 1) {
     onProgress({ phase: "ai", message: "Kiểm bot AI (Google, Bing, ChatGPT, Perplexity, Claude)" });
-    [ctx.aiBots, ctx.aiSignals] = await Promise.all([probeBots(raw.start, raw.robots.parsed, raw.lookup(raw.start)?.status ?? null), aiSignals(raw.start, ua, raw.lookup(raw.start))]);
+    [ctx.aiBots, ctx.aiSignals] = await Promise.all([probeBots(raw.start, raw.robots.parsed, raw.lookup(raw.start)?.status ?? null, opts.signal), aiSignals(raw.start, ua, raw.lookup(raw.start), opts.signal)]);
   }
+  opts.signal?.throwIfAborted();
   let results = runRules(ctx, { only: opts.only, skip: opts.skip });
   if (opts.keyword) results.push(...keywordCheck(ctx, opts.keyword));
   let psi = null;
   if (opts.psi) {
     onProgress({ phase: "psi", message: "PageSpeed Insights (mobile + desktop)" });
-    psi = await runPsi(raw.start, { key: opts.psiKey });
+    psi = await runPsi(raw.start, { key: opts.psiKey, signal: opts.signal });
     results.push(...psiRules(raw.start, psi));
   }
   const ignore = opts.ignore.map((r) => (r instanceof RegExp ? r : new RegExp(r)));

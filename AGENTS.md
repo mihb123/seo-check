@@ -19,7 +19,7 @@ scripts/ship.sh merge                  # chờ CI xanh, squash merge, chờ work
 ## Quy ước code
 
 - Lõi `src/core/` không import `node:*` (để sau chạy được trên Cloudflare Worker); thứ cần đĩa/tiến trình đặt ở `src/node/`, `src/cli/`, `src/server/`.
-- Luật mới phải dẫn link tài liệu Google Search Central (luật AI: tài liệu chính thức của nền tảng); ngưỡng Google không công bố thì ghi "heuristic", mức `info`. Không chấm điểm các mục Google nói không dùng (`docs/feature/rules.md`).
+- Luật mới phải dẫn link tài liệu Google Search Central (luật AI: tài liệu chính thức của nền tảng); ngưỡng Google không công bố thì thêm vào `HEURISTIC`, mức `info`. Không chấm điểm các mục Google nói không dùng (`docs/feature/rules.md`).
 - Web UI: shadcn (base-ui) trong `web/src/components/ui` (`pnpm dlx shadcn@latest add <tên>`), icon qua `@/components/icons`, màu chỉ dùng token trong `web/src/styles/tokens.css` (mỗi nhóm token một dòng chú thích vai trò). Chuỗi giao diện tiếng Việt.
 - Không thêm comment/docstring trong code. Không viết file test trừ khi được yêu cầu. Commit, PR, docs viết tiếng Việt.
 - Kiểm trước khi ship: `make check`; thêm `fe-check --scan --whole-file web/src` khi sửa web; chạy thật `make audit URL=<site>` khi sửa lõi.

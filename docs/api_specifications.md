@@ -10,7 +10,7 @@ Base URL: `http://127.0.0.1:4321` (local), `https://seo-check.mihb.site` (produc
 | GET | `/api/history?host=<host>` | danh sách lần kiểm, mới nhất trước; bỏ `host` để lấy tất cả |
 | GET | `/api/history/<host>/<id>` | `{ id, report, compare }`; không có thì 404 |
 | GET | `/api/history/<host>/<id>.md` | tải báo cáo Markdown |
-| GET | `/api/rules` | `[{ id, cat, sev, title, fix, doc }]`; cũng dùng làm health check |
+| GET | `/api/rules` | `[{ id, cat, sev, title, fix, doc, heuristic }]`; cũng dùng làm health check |
 
 ## 2. `POST /api/audit`
 
@@ -21,7 +21,7 @@ curl -N -X POST http://127.0.0.1:4321/api/audit -d '{"url":"example.com","maxPag
 | Trường | Mặc định | Giới hạn |
 |---|---|---|
 | `url` | bắt buộc | http/https, thiếu giao thức thì thêm `https://` |
-| `mode` | `site` | `page` chỉ tắt mẫu sitemap; muốn kiểm đúng một trang phải gửi kèm `maxPages: 1` ([#6](https://github.com/mihb123/seo-check/issues/6)) |
+| `mode` | `site` | `page`: kiểm đúng một trang, bỏ qua `maxPages` và `sitemapSample` |
 | `maxPages` | 60 | 1–500 |
 | `sitemapSample` | 20 | tối đa 200 |
 | `psi` | `false` | gọi PageSpeed Insights |
@@ -32,9 +32,11 @@ Mỗi dòng phản hồi là một JSON:
 
 | `type` | Nội dung |
 |---|---|
-| `progress` | `{ phase, message, done?, total?, url? }`; `phase` lần lượt: `robots`, `sitemap`, `pages`, `links`, `assets`, `probes`, `site`, `rules`, `ai`, `psi`, `done` |
+| `progress` | `{ phase, message, done?, total?, url? }`; `phase` lần lượt: `robots`, `sitemap`, `pages`, `links`, `assets`, `probes`, `site`, `ttfb` (khi có trang chậm), `rules`, `ai`, `psi`, `done` |
 | `report` | `{ id, report, compare }`, dòng cuối khi thành công |
 | `error` | `{ error }`, dòng cuối khi lỗi (HTTP vẫn 200 vì đã bắt đầu stream) |
+
+Ngắt kết nối giữa chừng thì server dừng crawl, trả suất chạy và không lưu lịch sử.
 
 Mã lỗi trước khi stream: 400 (body sai, quá 64 KB, URL nội bộ bị chặn), 429 (đang có 2 lượt chạy).
 
@@ -57,7 +59,3 @@ CLI `--json`/`--out`, API và file lịch sử dùng chung cấu trúc; kiểu �
 | `pages[]` | từng trang: HTTP, độ sâu, TTFB, title/description + SERP, heading, ảnh, link, hreflang, schema, `inlinks`, `ilr`, `issues` (id luật) |
 
 Báo cáo cũ trong lịch sử giữ nguyên version lúc tạo, nên trường mới (`checks`, `stats.perf`, `psi`…) có thể thiếu.
-
-## 4. Còn để lại
-
-- Ngắt kết nối giữa chừng không dừng lượt kiểm ở server: [#7](https://github.com/mihb123/seo-check/issues/7).

@@ -1,4 +1,4 @@
-import { canonicalOf, noindexOf, robotsDirectives, stripHash } from "../crawl.mjs";
+import { canonicalOf, noindexOf, robotsDirectives, SLOW_TTFB, stripHash } from "../crawl.mjs";
 import { isAllowed } from "../robots.mjs";
 import { validLastmod } from "../sitemap.mjs";
 import { checkNode, contextOk, hasSearchAction, walk } from "./schema.mjs";
@@ -48,8 +48,10 @@ const D = {
   lcpLazy: "https://web.dev/articles/lcp-lazy-loading",
 };
 
+const HEURISTIC = new Set(["slow-ttfb", "html-heavy", "title-length", "description-length", "title-stuffing", "thin-raw-html", "soft-404-suspect", "deep-page", "url-style", "anchor-quality", "hreflang-lang-mismatch", "ai-bot-http-blocked", "ai-user-fetch-blocked", "ai-max-snippet-low", "ai-raw-html-thin"]);
+
 const R = [];
-const rule = (id, cat, sev, title, fix, doc, check) => R.push({ id, cat, sev, title, fix, doc, check });
+const rule = (id, cat, sev, title, fix, doc, check) => R.push({ id, cat, sev, title, fix, doc, heuristic: HEURISTIC.has(id), check });
 
 rule("http-https", "security", "error", "Trang không chạy HTTPS", "Bật HTTPS cho toàn site.", D.https, (c) =>
   c.start.startsWith("https:") ? [] : [{ url: c.start, detail: "" }],
@@ -101,7 +103,11 @@ rule("soft-404", "index", "error", "URL không tồn tại vẫn trả 200 (soft
 );
 
 rule("slow-ttfb", "performance", "warning", "Phản hồi máy chủ chậm (TTFB > 800 ms)", "Bật cache HTML ở edge/CDN, giảm truy vấn chặn render phía server. Ngưỡng 800 ms là khuyến nghị của web.dev (heuristic).", D.ttfb, (c) =>
-  each(c.pages, (p) => (p.status === 200 && p.ttfb > 800 ? `${p.ttfb} ms` : null)),
+  each(c.pages, (p) => {
+    if (p.status !== 200 || p.ttfb <= SLOW_TTFB || p.ttfbUnconfirmed) return null;
+    const m = p.ttfbRuns;
+    return m ? `trung vị ${p.ttfb} ms, đo lại ${m.n} lần (${m.min}–${m.max} ms)${m.cache ? ` · ${m.cache}` : ""}` : `${p.ttfb} ms, đo 1 lần`;
+  }),
 );
 
 rule("html-too-large", "crawl", "error", "HTML vượt 2 MB (Googlebot bỏ phần sau)", "Googlebot chỉ xử lý 2 MB đầu của file HTML (chưa nén). Giảm dữ liệu nhúng/inline, đưa nội dung chính lên đầu.", D.googlebot, (c) =>
@@ -398,7 +404,7 @@ rule("title-vague", "appearance", "warning", "Title chung chung hoặc chỉ cò
   });
 });
 
-rule("title-length", "appearance", "info", "Title có thể bị cắt trên kết quả Google (heuristic)", "Google không giới hạn độ dài nhưng cắt hiển thị theo bề rộng (ước lượng ~580 px desktop, ~540 px mobile, Arial 20px). Đặt thông tin quan trọng ở đầu; tránh nhồi từ khoá.", D.title, (c) =>
+rule("title-length", "appearance", "info", "Title có thể bị cắt trên kết quả Google", "Google không giới hạn độ dài nhưng cắt hiển thị theo bề rộng (ước lượng ~580 px desktop, ~540 px mobile, Arial 20px). Đặt thông tin quan trọng ở đầu; tránh nhồi từ khoá.", D.title, (c) =>
   each(c.indexable, (p) => {
     const t = p.facts.title;
     if (!t) return null;
@@ -424,7 +430,7 @@ rule("description-missing", "appearance", "info", "Thiếu meta description", "T
 
 rule("description-duplicate", "appearance", "warning", "Nhiều trang có cùng meta description", "Mô tả phải riêng cho từng trang; với trang sinh tự động thì ghép từ dữ liệu riêng của trang.", D.snippet, (c) => dupes(c, (p) => p.facts.descriptions[0]?.content.trim()));
 
-rule("description-length", "appearance", "info", "Meta description có thể bị cắt hoặc quá ngắn (heuristic)", "Google không giới hạn độ dài; snippet bị cắt theo bề rộng (ước lượng ~1000 px desktop, ~920 px mobile, Arial 14px). Mô tả quá ngắn ít khi được dùng làm snippet.", D.snippet, (c) =>
+rule("description-length", "appearance", "info", "Meta description có thể bị cắt hoặc quá ngắn", "Google không giới hạn độ dài; snippet bị cắt theo bề rộng (ước lượng ~1000 px desktop, ~920 px mobile, Arial 14px). Mô tả quá ngắn ít khi được dùng làm snippet.", D.snippet, (c) =>
   each(c.indexable, (p) => {
     const d = p.facts.descriptions[0]?.content.trim();
     if (!d) return null;
@@ -642,7 +648,7 @@ rule("hreflang-conflict", "i18n", "error", "Một mã hreflang trỏ tới nhi�
   }),
 );
 
-rule("hreflang-lang-mismatch", "i18n", "info", "hreflang khai báo ngôn ngữ khác với lang của trang đích (heuristic)", "Google xác định ngôn ngữ từ nội dung, không dùng thuộc tính lang; nhưng lệch nhau thường do gán nhầm URL trong hreflang. Kiểm lại URL có đúng bản ngôn ngữ đó không rồi sửa hreflang hoặc lang.", D.hreflang, (c) => {
+rule("hreflang-lang-mismatch", "i18n", "info", "hreflang khai báo ngôn ngữ khác với lang của trang đích", "Google xác định ngôn ngữ từ nội dung, không dùng thuộc tính lang; nhưng lệch nhau thường do gán nhầm URL trong hreflang. Kiểm lại URL có đúng bản ngôn ngữ đó không rồi sửa hreflang hoặc lang.", D.hreflang, (c) => {
   const out = new Map();
   for (const p of c.indexable) {
     for (const h of p.facts.hreflangs) {
@@ -800,15 +806,15 @@ rule("ai-copilot-blocked", "ai", "warning", "robots.txt chặn Bingbot (không c
   robotsBlocked(c, ["Bingbot"]).map((detail) => ({ url: `${c.origin}/robots.txt`, detail })),
 );
 
-rule("ai-bot-http-blocked", "ai", "info", "Bot AI bị máy chủ/WAF chặn dù trình duyệt vào được (heuristic)", "Thử tải trang bắt đầu bằng user-agent chính thức của từng bot: trình duyệt nhận 200 còn bot nhận 4xx/5xx thường là do WAF/CDN (vd. Cloudflare chặn AI crawler, Bot Fight Mode). Kiểm cài đặt bot của CDN và cho phép bot theo dải IP nhà cung cấp công bố. Có thể báo nhầm nếu WAF chỉ chặn bot giả mạo (đúng IP thì vẫn vào được).", AI_DOC.perplexity, (c) =>
+rule("ai-bot-http-blocked", "ai", "info", "Bot AI bị máy chủ/WAF chặn dù trình duyệt vào được", "Thử tải trang bắt đầu bằng user-agent chính thức của từng bot: trình duyệt nhận 200 còn bot nhận 4xx/5xx thường là do WAF/CDN (vd. Cloudflare chặn AI crawler, Bot Fight Mode). Kiểm cài đặt bot của CDN và cho phép bot theo dải IP nhà cung cấp công bố. Có thể báo nhầm nếu WAF chỉ chặn bot giả mạo (đúng IP thì vẫn vào được).", AI_DOC.perplexity, (c) =>
   (c.aiBots ?? []).filter((b) => b.purpose === "search" && b.status != null && b.defaultStatus === 200 && (b.status >= 400 || b.status === 0)).map((b) => ({ url: c.start, detail: `${b.token} (${b.product}) nhận HTTP ${b.status || "lỗi kết nối"}` })),
 );
 
-rule("ai-user-fetch-blocked", "ai", "info", "ChatGPT-User / Perplexity-User bị máy chủ/WAF chặn (heuristic)", "Hai bot này chạy khi người dùng hỏi hoặc dán link trong ChatGPT / Perplexity; bị chặn thì AI không đọc được trang để trả lời và dẫn link. robots.txt có thể không áp dụng cho chúng (OpenAI, Perplexity nói vậy), nên kiểm soát nằm ở WAF: cho phép dải IP https://openai.com/chatgpt-user.json và https://www.perplexity.ai/perplexity-user.json.", AI_DOC.openai, (c) =>
+rule("ai-user-fetch-blocked", "ai", "info", "ChatGPT-User / Perplexity-User bị máy chủ/WAF chặn", "Hai bot này chạy khi người dùng hỏi hoặc dán link trong ChatGPT / Perplexity; bị chặn thì AI không đọc được trang để trả lời và dẫn link. robots.txt có thể không áp dụng cho chúng (OpenAI, Perplexity nói vậy), nên kiểm soát nằm ở WAF: cho phép dải IP https://openai.com/chatgpt-user.json và https://www.perplexity.ai/perplexity-user.json.", AI_DOC.openai, (c) =>
   (c.aiBots ?? []).filter((b) => b.purpose === "user" && b.status != null && b.defaultStatus === 200 && (b.status >= 400 || b.status === 0)).map((b) => ({ url: c.start, detail: `${b.token} nhận HTTP ${b.status || "lỗi kết nối"}` })),
 );
 
-rule("ai-max-snippet-low", "ai", "info", "max-snippet rất ngắn — AI chỉ dùng được đoạn trích ngắn (heuristic)", "Google: max-snippet giới hạn đoạn văn dùng trong kết quả, kể cả AI Overviews/AI Mode. Giá trị dưới ~160 ký tự làm trang khó được trích dẫn đầy đủ; dùng max-snippet:-1 nếu không cần giới hạn.", AI_DOC.googleControls, (c) =>
+rule("ai-max-snippet-low", "ai", "info", "max-snippet rất ngắn — AI chỉ dùng được đoạn trích ngắn", "Google: max-snippet giới hạn đoạn văn dùng trong kết quả, kể cả AI Overviews/AI Mode. Giá trị dưới ~160 ký tự làm trang khó được trích dẫn đầy đủ; dùng max-snippet:-1 nếu không cần giới hạn.", AI_DOC.googleControls, (c) =>
   each(c.indexable, (p) => {
     const m = robotsDirectives(p).map((d) => d.match(/^max-snippet\s*:\s*(\d+)$/)?.[1]).find(Boolean);
     return m && Number(m) > 0 && Number(m) < 160 ? `max-snippet:${m}` : null;
@@ -845,7 +851,7 @@ rule("ai-copilot-limited", "ai", "info", "Trang giới hạn Copilot (nocache / 
   }),
 );
 
-rule("ai-raw-html-thin", "ai", "info", "Nội dung chính chỉ có sau khi chạy JavaScript (heuristic)", "Google render được JavaScript; OpenAI, Perplexity, Anthropic không công bố bot của họ có chạy JavaScript hay không. Render phía server (SSR/SSG) nội dung chính để mọi bot đọc được ngay trong HTML.", AI_DOC.google, (c) =>
+rule("ai-raw-html-thin", "ai", "info", "Nội dung chính chỉ có sau khi chạy JavaScript", "Google render được JavaScript; OpenAI, Perplexity, Anthropic không công bố bot của họ có chạy JavaScript hay không. Render phía server (SSR/SSG) nội dung chính để mọi bot đọc được ngay trong HTML.", AI_DOC.google, (c) =>
   each(c.indexable, (p) => (p.facts.words < 30 && p.facts.scripts > 0 && !p.facts.headings.some((h) => h.text) ? `${p.facts.words} từ trong HTML gốc` : null)),
 );
 

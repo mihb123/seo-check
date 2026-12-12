@@ -51,32 +51,39 @@ export function startServer({ port = 4321, host = "127.0.0.1" } = {}) {
     try {
       if (url.pathname === "/api/audit" && req.method === "POST") {
         if (running >= MAX_RUNNING) return json(res, 429, { error: "Đang chạy tối đa 2 lượt kiểm tra, thử lại sau." });
-        const body = await readBody(req);
-        if (guard) await assertPublicUrl(normalizeUrl(body.url));
         running++;
-        res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" });
-        const send = (obj) => res.write(`${JSON.stringify(obj)}\n`);
+        const ctrl = new AbortController();
+        res.on("close", () => ctrl.abort());
         try {
-          const report = await audit(
-            body.url,
-            {
-              maxPages: Math.min(500, Math.max(1, Number(body.maxPages) || 60)),
-              sitemapSample: body.mode === "page" ? 0 : Math.min(200, Number(body.sitemapSample ?? 20)),
-              psi: !!body.psi,
-              psiKey: process.env.PAGESPEED_API_KEY,
-              keyword: String(body.keyword ?? "").slice(0, 100),
-              ua: body.ua === "googlebot" ? "googlebot" : "default",
-            },
-            (e) => send({ type: "progress", ...e }),
-          );
-          const prev = history.previous(report);
-          const id = history.save(report);
-          send({ type: "report", id, report, compare: compare(report, prev) });
-        } catch (e) {
-          send({ type: "error", error: e.message });
+          const body = await readBody(req);
+          if (guard) await assertPublicUrl(normalizeUrl(body.url));
+          const single = body.mode === "page";
+          res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" });
+          const send = (obj) => !ctrl.signal.aborted && res.write(`${JSON.stringify(obj)}\n`);
+          try {
+            const report = await audit(
+              body.url,
+              {
+                maxPages: single ? 1 : Math.min(500, Math.max(1, Number(body.maxPages) || 60)),
+                sitemapSample: single ? 0 : Math.min(200, Number(body.sitemapSample ?? 20)),
+                psi: !!body.psi,
+                psiKey: process.env.PAGESPEED_API_KEY,
+                keyword: String(body.keyword ?? "").slice(0, 100),
+                ua: body.ua === "googlebot" ? "googlebot" : "default",
+                signal: ctrl.signal,
+              },
+              (e) => send({ type: "progress", ...e }),
+            );
+            ctrl.signal.throwIfAborted();
+            const prev = history.previous(report);
+            const id = history.save(report);
+            send({ type: "report", id, report, compare: compare(report, prev) });
+          } catch (e) {
+            send({ type: "error", error: e.message });
+          }
+          res.end();
         } finally {
           running--;
-          res.end();
         }
         return;
       }
@@ -91,7 +98,7 @@ export function startServer({ port = 4321, host = "127.0.0.1" } = {}) {
         }
         return json(res, 200, { id: m[2], report, compare: compare(report, history.previous(report)) });
       }
-      if (url.pathname === "/api/rules") return json(res, 200, RULES.map(({ id, cat, sev, title, fix, doc }) => ({ id, cat, sev, title, fix, doc })));
+      if (url.pathname === "/api/rules") return json(res, 200, RULES.map(({ id, cat, sev, title, fix, doc, heuristic }) => ({ id, cat, sev, title, fix, doc, heuristic })));
       if (url.pathname.startsWith("/api/")) return json(res, 404, { error: "Không có endpoint này" });
       serveStatic(req, res);
     } catch (e) {

@@ -1,4 +1,5 @@
 import { extract } from "./parse.mjs";
+import { timeoutSignal } from "./http.mjs";
 import { isAllowed, parseRobots } from "./robots.mjs";
 import { loadSitemaps } from "./sitemap.mjs";
 
@@ -43,6 +44,32 @@ export function isHtml(res) {
 }
 
 const headerObj = (h) => Object.fromEntries([...h.entries()].map(([k, v]) => [k.toLowerCase(), v]));
+
+export const SLOW_TTFB = 800;
+
+const median = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+
+async function remeasureSlow(client, pages, log, { maxPages = 10, runs = 3 } = {}) {
+  const slow = pages.filter((p) => p.status === 200 && p.ttfb > SLOW_TTFB).sort((a, b) => b.ttfb - a.ttfb);
+  if (!slow.length) return;
+  const sample = slow.slice(0, maxPages);
+  log({ phase: "ttfb", message: `Đo lại ${sample.length} trang phản hồi chậm` });
+  for (const p of sample) {
+    const ok = [];
+    for (let i = 0; i < runs; i++) {
+      const r = await client.measure(p.finalUrl);
+      if (r.status === 200) ok.push(r);
+    }
+    if (!ok.length) continue;
+    const times = ok.map((r) => r.ttfb);
+    const h = ok[ok.length - 1].headers;
+    p.ttfb = median(times);
+    p.ms = median(ok.map((r) => r.ms));
+    p.ttfbRuns = { n: ok.length, min: Math.min(...times), max: Math.max(...times), cache: ["cf-cache-status", "x-cache", "x-vercel-cache", "age"].filter((k) => h.get(k)).map((k) => `${k}: ${h.get(k)}`).join(", ") };
+  }
+  const confirmed = sample.filter((p) => p.ttfb > SLOW_TTFB).length;
+  if (confirmed * 2 < sample.length) for (const p of slow.slice(maxPages)) p.ttfbUnconfirmed = true;
+}
 
 export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, linkCheck = 200, assetCheck = 200, log = () => {} } = {}) {
   const startUrl = stripHash(start);
@@ -205,11 +232,13 @@ export async function crawl(client, start, { maxPages = 60, sitemapSample = 20, 
   const iconLinks = home?.facts?.icons ?? [];
   const icons = await Promise.all(
     iconLinks.filter((l) => l.abs && l.rel.includes("icon")).slice(0, 4).map(async (l) => {
-      const r = await fetch(l.abs, { headers: { "user-agent": client.ua }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+      const r = await fetch(l.abs, { headers: { "user-agent": client.ua }, signal: timeoutSignal(15000, client.signal) }).catch(() => null);
       const buf = r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
       return { href: l.abs, declared: l.sizes, status: r?.status ?? 0, type: (r?.headers.get("content-type") ?? "").split(";")[0].trim(), size: buf ? imageSize(buf) : null };
     }),
   );
+
+  await remeasureSlow(client, [...pages.values()], log);
 
   const assets = new Map();
   if (robots) {

@@ -1,3 +1,5 @@
+import { timeoutSignal } from "./http.mjs";
+
 const W3C = /^\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?)?)?$/;
 
 const unxml = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").trim();
@@ -45,7 +47,7 @@ export async function loadSitemaps(client, roots, { maxFiles = 30 } = {}) {
     let xml = res.body;
     if (url.endsWith(".gz") || xml.charCodeAt(0) === 0x1f) {
       try {
-        const raw = await fetch(res.finalUrl, { headers: { "user-agent": client.ua } }).then((r) => r.body);
+        const raw = await fetch(res.finalUrl, { headers: { "user-agent": client.ua }, signal: timeoutSignal(20000, client.signal) }).then((r) => r.body);
         xml = await new Response(raw.pipeThrough(new DecompressionStream("gzip"))).text();
       } catch {
         file.problems.push("không giải nén được file .gz");

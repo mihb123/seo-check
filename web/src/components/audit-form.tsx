@@ -18,7 +18,7 @@ const PAGE_OPTIONS = [
   { value: "300", label: "300 trang" },
 ];
 
-const PHASES = ["robots", "sitemap", "pages", "links", "assets", "probes", "site", "ai", "rules", "psi"];
+const PHASES = ["robots", "sitemap", "pages", "links", "assets", "probes", "site", "ttfb", "ai", "rules", "psi"];
 
 export function toUrl(raw: string) {
   const s = raw.trim().replace(/\s+/g, "");
@@ -48,8 +48,8 @@ function useRecentSites() {
   return sites;
 }
 
-export function AuditForm({ initialUrl = "", autoRun = false, onDone }: { initialUrl?: string; autoRun?: boolean; onDone: (r: AuditResult) => void }) {
-  const [input, setInput] = useState<AuditInput>({ url: initialUrl, mode: "site", maxPages: 60, psi: false, keyword: "", ua: "default" });
+export function AuditForm({ initialUrl = "", initialMode = "site", autoRun = false, onDone }: { initialUrl?: string; initialMode?: AuditInput["mode"]; autoRun?: boolean; onDone: (r: AuditResult) => void }) {
+  const [input, setInput] = useState<AuditInput>({ url: initialUrl, mode: initialMode, maxPages: 60, psi: false, keyword: "", ua: "default" });
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ProgressEvent | null>(null);
   const [log, setLog] = useState<string[]>([]);
@@ -104,7 +104,7 @@ export function AuditForm({ initialUrl = "", autoRun = false, onDone }: { initia
     run(initialUrl);
   });
 
-  const pct = progress?.phase === "pages" && progress.total ? 15 + (65 * (progress.done ?? 0)) / progress.total : phaseIndex < 0 ? 3 : phaseIndex < 2 ? 5 + phaseIndex * 5 : 80 + (phaseIndex - 3) * 4;
+  const pct = progress?.phase === "pages" && progress.total ? 15 + (65 * (progress.done ?? 0)) / progress.total : phaseIndex < 0 ? 3 : phaseIndex < 2 ? 5 + phaseIndex * 5 : 80 + (phaseIndex - 3) * 3;
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
