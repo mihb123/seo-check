@@ -3,7 +3,7 @@ import { HistoryIcon, RotateCwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { fetchHistory } from "@/lib/api";
+import { fetchHistory, recheckPath } from "@/lib/api";
 import { band, formatDateTime, shortUrl } from "@/lib/format";
 import { navigate } from "@/lib/router";
 import type { HistoryItem } from "@/lib/types";
@@ -35,7 +35,7 @@ const HistoryRow = memo(function HistoryRow({ x }: { x: HistoryItem }) {
           title="Kiểm lại ngay"
           onClick={(e) => {
             e.stopPropagation();
-            navigate(`/?url=${encodeURIComponent(x.url)}&run=1`);
+            navigate(recheckPath(x.url, x.single));
           }}
         >
           <RotateCwIcon />

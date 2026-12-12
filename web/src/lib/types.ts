@@ -176,7 +176,7 @@ export type Compare = {
   changed: { id: string; title: string; from: number; to: number }[];
 };
 
-export type HistoryItem = { id: string; host: string; url: string; at: string; score: number; summary: Record<Severity, number>; pages: number };
+export type HistoryItem = { id: string; host: string; url: string; at: string; score: number; summary: Record<Severity, number>; pages: number; single?: boolean };
 
 export type Progress = { phase: string; message: string; done?: number; total?: number; url?: string };
 

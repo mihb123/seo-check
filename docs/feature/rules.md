@@ -45,8 +45,9 @@ rule("id-luat", "index", "warning", "Tiêu đề vấn đề", "Cách sửa", D.
 1. Thêm vào `src/core/rules/index.mjs`; hàm kiểm trả `[{ url, detail }]`, mảng rỗng là đạt.
 2. Link tài liệu khai trong hằng `D` (luật AI: `AI_DOC` ở `src/core/ai.mjs`).
 3. Luật cho cả site (không theo từng trang) thì thêm id vào `SITE_RULES` trong `src/core/report.mjs`, nếu không điểm sẽ chia theo số trang.
-4. Chạy `make audit URL=<site> ARGS="--only=id-luat"` trên site có lỗi và site không lỗi.
-5. Cập nhật số luật ở bảng trên và README.
+4. Ngưỡng tự đặt thì thêm id vào `HEURISTIC` ở đầu `rules/index.mjs`; CLI, web, Markdown tự ghi nhãn "heuristic", không viết vào tiêu đề.
+5. Chạy `make audit URL=<site> ARGS="--only=id-luat"` trên site có lỗi và site không lỗi.
+6. Cập nhật số luật ở bảng trên và README.
 
 | Dữ liệu trong `c` | Nội dung |
 |---|---|
@@ -63,7 +64,7 @@ rule("id-luat", "index", "warning", "Tiêu đề vấn đề", "Cách sửa", D.
 |---|---|
 | `title-length` | > 580 px desktop, > 540 px mobile (Arial 20 px) |
 | `description-length` | < 400 px; > 1000 px desktop, > 920 px mobile (Arial 14 px) |
-| `slow-ttfb` | > 800 ms |
+| `slow-ttfb` | trung vị > 800 ms sau khi [đo lại](crawl.md#luồng-xử-lý) |
 | `html-heavy` | > 512 KB (`html-too-large` > 2 MB theo tài liệu Googlebot) |
 | `compression-missing` | HTML > 4 KB không nén |
 | `thin-raw-html`, `ai-raw-html-thin` | < 30 từ, có script, không có heading |
@@ -81,7 +82,3 @@ rule("id-luat", "index", "warning", "Tiêu đề vấn đề", "Cách sửa", D.
 - `sitemap-orphan` chỉ chạy khi đã crawl ≥ 90% URL có link trỏ tới, tránh báo nhầm do `maxPages`.
 - Luật ném lỗi khi chạy thì thành một phát hiện "lỗi khi chạy luật", không làm hỏng cả lượt.
 - `--only`, `--skip` nhận id luật hoặc `cat`, không nhận tên nhóm (vd `links`, không phải `structure`).
-
-## Còn để lại
-
-- Cờ `heuristic` trong báo cáo chỉ được bật cho `keyword-placement`; luật trong `RULES` mới ghi "heuristic" bằng chữ ở tiêu đề hoặc cách sửa: [#8](https://github.com/mihb123/seo-check/issues/8).

@@ -5,7 +5,9 @@ export const UA = {
 
 const MAX_BODY = 16 * 1024 * 1024;
 
-export function createClient({ ua = UA.default, timeout = 20000, concurrency = 4 } = {}) {
+export const timeoutSignal = (ms, signal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms));
+
+export function createClient({ ua = UA.default, timeout = 20000, concurrency = 4, signal } = {}) {
   let active = 0;
   const queue = [];
   const cache = new Map();
@@ -16,10 +18,11 @@ export function createClient({ ua = UA.default, timeout = 20000, concurrency = 4
     await slot();
     const t0 = performance.now();
     try {
+      signal?.throwIfAborted();
       const res = await fetch(url, {
         method,
         redirect: "manual",
-        signal: AbortSignal.timeout(timeout),
+        signal: timeoutSignal(timeout, signal),
         headers: { "user-agent": ua, accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "accept-language": "vi,en;q=0.8", "accept-encoding": "gzip, deflate, br" },
       });
       const ttfb = Math.round(performance.now() - t0);
@@ -32,6 +35,7 @@ export function createClient({ ua = UA.default, timeout = 20000, concurrency = 4
       }
       return { status: res.status, headers: res.headers, ttfb, ms: Math.round(performance.now() - t0), body, bytes };
     } catch (e) {
+      signal?.throwIfAborted();
       return { status: 0, headers: new Headers(), ttfb: 0, ms: Math.round(performance.now() - t0), body: null, bytes: 0, error: e.cause?.code ?? e.name ?? String(e) };
     } finally {
       release();
@@ -62,5 +66,5 @@ export function createClient({ ua = UA.default, timeout = 20000, concurrency = 4
     return p;
   }
 
-  return { get, ua };
+  return { get, measure: (url) => hop(url, "GET"), ua, signal };
 }

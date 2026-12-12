@@ -1,3 +1,5 @@
+import { timeoutSignal } from "./http.mjs";
+
 const API = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 const CWV = "https://developers.google.com/search/docs/appearance/core-web-vitals";
 
@@ -7,14 +9,14 @@ const FIELD = [
   ["CUMULATIVE_LAYOUT_SHIFT_SCORE", "CLS", 10, 25, (v) => (v / 100).toFixed(2)],
 ];
 
-export async function runPsi(url, { key = process.env.PAGESPEED_API_KEY, strategies = ["mobile", "desktop"] } = {}) {
+export async function runPsi(url, { key = process.env.PAGESPEED_API_KEY, strategies = ["mobile", "desktop"], signal } = {}) {
   const out = [];
   for (const strategy of strategies) {
     const q = new URLSearchParams({ url, strategy });
     for (const c of ["performance", "seo", "accessibility", "best-practices"]) q.append("category", c);
     if (key) q.set("key", key);
     try {
-      const res = await fetch(`${API}?${q}`, { signal: AbortSignal.timeout(120000) });
+      const res = await fetch(`${API}?${q}`, { signal: timeoutSignal(120000, signal) });
       const j = await res.json();
       if (!res.ok) {
         out.push({ strategy, error: j.error?.message ?? `HTTP ${res.status}` });
@@ -37,6 +39,7 @@ export async function runPsi(url, { key = process.env.PAGESPEED_API_KEY, strateg
         .map((a) => a.title);
       out.push({ strategy, scores, lab, field: field(j.loadingExperience), origin: field(j.originLoadingExperience), seoFails });
     } catch (e) {
+      signal?.throwIfAborted();
       out.push({ strategy, error: e.message });
     }
   }

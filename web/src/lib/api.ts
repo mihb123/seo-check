@@ -41,4 +41,6 @@ export async function fetchReport(host: string, id: string, signal?: AbortSignal
   return res.json();
 }
 
+export const recheckPath = (url: string, single?: boolean) => `/?url=${encodeURIComponent(url)}${single ? "&mode=page" : ""}&run=1`;
+
 export const markdownUrl = (host: string, id: string) => `/api/history/${encodeURIComponent(host)}/${encodeURIComponent(id)}.md`;

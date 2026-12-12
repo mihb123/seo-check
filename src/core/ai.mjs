@@ -1,4 +1,4 @@
-import { createClient, UA } from "./http.mjs";
+import { createClient, timeoutSignal, UA } from "./http.mjs";
 import { robotsDirectives } from "./crawl.mjs";
 import { walk } from "./rules/schema.mjs";
 import { isAllowed } from "./robots.mjs";
@@ -36,14 +36,14 @@ export const AI_BOTS = [
   { token: "ClaudeBot", owner: "Anthropic", product: "Huấn luyện mô hình Anthropic", purpose: "training", robots: true, ua: null, doc: AI_DOC.anthropic },
 ];
 
-export async function probeBots(start, robots, defaultStatus) {
+export async function probeBots(start, robots, defaultStatus, signal) {
   return Promise.all(
     AI_BOTS.map(async (b) => {
       const allowed = robots ? isAllowed(robots, start, b.token) : true;
       let status = null;
       let ms = null;
       if (b.ua && b.purpose !== "training") {
-        const r = await createClient({ ua: b.ua, concurrency: 1, timeout: 15000 }).get(start);
+        const r = await createClient({ ua: b.ua, concurrency: 1, timeout: 15000, signal }).get(start);
         status = r.status;
         ms = r.ttfb || null;
       }
@@ -202,9 +202,9 @@ export function aiContent(ctx, now = Date.now()) {
   };
 }
 
-export async function aiSignals(start, ua, home) {
+export async function aiSignals(start, ua, home, signal) {
   const origin = new URL(start).origin;
-  const get = (url, accept) => fetch(url, { headers: { "user-agent": ua, accept }, redirect: "follow", signal: AbortSignal.timeout(15000) }).catch(() => null);
+  const get = (url, accept) => fetch(url, { headers: { "user-agent": ua, accept }, redirect: "follow", signal: timeoutSignal(15000, signal) }).catch(() => null);
   const [llms, md] = await Promise.all([get(`${origin}/llms.txt`, "text/plain,text/markdown,*/*"), get(start, "text/markdown")]);
   const llmsType = llms?.headers.get("content-type") ?? "";
   const mdType = md?.headers.get("content-type") ?? "";

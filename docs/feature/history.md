@@ -7,7 +7,7 @@ Theo dõi điểm theo thời gian và thấy ngay luật nào đã hết, luậ
 ## Phạm vi hiện tại
 
 - Mỗi lượt kiểm lưu một file JSON; CLI và web dùng chung.
-- Tự so với lần gần nhất **cùng URL**.
+- Tự so với lần gần nhất **cùng URL và cùng phạm vi** (một trang hoặc cả site).
 - Chưa có: xoá, giới hạn số lượng, backup, biểu đồ điểm.
 
 ## Code map
@@ -19,7 +19,7 @@ Theo dõi điểm theo thời gian và thấy ngay luật nào đã hết, luậ
 
 ## Luồng xử lý
 
-1. Kiểm xong, `previous(report)` tìm lần gần nhất cùng host và cùng URL.
+1. Kiểm xong, `previous(report)` tìm lần gần nhất cùng host, cùng URL, cùng phạm vi.
 2. `compare()` trả điểm cũ, `delta`, `fixed` (đã hết), `added` (mới), `changed` (đổi số chỗ).
 3. `save()` ghi `<thư mục lịch sử>/<host>/<thời điểm>.json`, vd `2026-12-12T03-19-03-787Z.json`; tên file bỏ đuôi là `id`.
 

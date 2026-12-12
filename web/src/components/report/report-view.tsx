@@ -22,7 +22,7 @@ import { SEV_LABEL } from "@/components/severity";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fetchReport, markdownUrl, type AuditResult } from "@/lib/api";
+import { fetchReport, markdownUrl, recheckPath, type AuditResult } from "@/lib/api";
 import { formatDateTime, formatMs, formatNumber, shortUrl } from "@/lib/format";
 import { navigate, useQueryState } from "@/lib/router";
 import { cn } from "@/lib/utils";
@@ -107,7 +107,7 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
           Kiểm tra khác
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => navigate(`/?url=${encodeURIComponent(report.url)}&run=1`)}>
+          <Button type="button" variant="outline" size="sm" onClick={() => navigate(recheckPath(report.url, report.options.maxPages === 1))}>
             <RotateCwIcon data-icon="inline-start" />
             Kiểm lại
           </Button>
