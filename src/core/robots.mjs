@@ -28,17 +28,11 @@ export function parseRobots(text) {
 
 function pickGroup(groups, agent) {
   const a = agent.toLowerCase();
-  let best = null;
   let bestLen = -1;
-  for (const g of groups) {
-    for (const ua of g.agents) {
-      if (ua !== "*" && a.startsWith(ua) && ua.length > bestLen) {
-        best = g;
-        bestLen = ua.length;
-      }
-    }
-  }
-  return best ?? groups.find((g) => g.agents.includes("*")) ?? null;
+  for (const g of groups) for (const ua of g.agents) if (ua !== "*" && a.startsWith(ua) && ua.length > bestLen) bestLen = ua.length;
+  const match = (ua) => (bestLen < 0 ? ua === "*" : ua !== "*" && ua.length === bestLen && a.startsWith(ua));
+  const hit = groups.filter((g) => g.agents.some(match));
+  return hit.length ? { agents: hit.flatMap((g) => g.agents), rules: hit.flatMap((g) => g.rules) } : null;
 }
 
 function toRegex(path) {

@@ -1,4 +1,3 @@
-import { CheckCircle2Icon } from "@/components/icons";
 import type { Report } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -53,15 +52,6 @@ export function SiteInfo({ report }: { report: Report }) {
         ) : (
           <p className="text-muted-foreground">Không tìm thấy sitemap.</p>
         )}
-        <h3 className="mt-4 font-medium">Luật đã đạt ({report.passed.length})</h3>
-        <ul className="grid gap-1 sm:grid-cols-2">
-          {report.passed.map((r) => (
-            <li key={r.id} className="flex items-start gap-1.5 text-muted-foreground">
-              <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
-              <span>{r.title}</span>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   );

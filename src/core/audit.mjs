@@ -33,6 +33,7 @@ function pageSummary(p, findingsByUrl, ctx, ilr) {
     redirect: p.chain?.length ? p.chain.map((h) => h.status) : [],
     depth: p.depth,
     ttfb: p.ttfb,
+    ms: p.ms,
     bytes: p.bytes,
     encoding: p.headers?.["content-encoding"] ?? null,
     indexable: !!p.indexable,
@@ -57,9 +58,10 @@ function pageSummary(p, findingsByUrl, ctx, ilr) {
   };
 }
 
-function aiSummary(ctx, score, signals) {
+function aiSummary(ctx, score, rules, signals) {
   return {
     score,
+    checks: rules,
     summary: { error: 0, warning: 0, info: 0 },
     bots: ctx.aiBots,
     providers: aiProviders(ctx),
@@ -91,9 +93,11 @@ export async function audit(input, options = {}, onProgress = () => {}) {
   }
   let results = runRules(ctx, { only: opts.only, skip: opts.skip });
   if (opts.keyword) results.push(...keywordCheck(ctx, opts.keyword));
+  let psi = null;
   if (opts.psi) {
     onProgress({ phase: "psi", message: "PageSpeed Insights (mobile + desktop)" });
-    results.push(...psiRules(raw.start, await runPsi(raw.start, { key: opts.psiKey })));
+    psi = await runPsi(raw.start, { key: opts.psiKey });
+    results.push(...psiRules(raw.start, psi));
   }
   const ignore = opts.ignore.map((r) => (r instanceof RegExp ? r : new RegExp(r)));
   if (ignore.length) results = results.map((r) => ({ ...r, findings: r.findings.filter((f) => !ignore.some((re) => re.test(f.url))) }));
@@ -109,7 +113,7 @@ export async function audit(input, options = {}, onProgress = () => {}) {
   const home = raw.lookup(raw.start);
   const ilr = ctx.pages.length > 1 ? linkRank(ctx) : new Map();
   const report = {
-    version: 2,
+    version: 3,
     url: raw.start,
     host: raw.host,
     at: new Date().toISOString(),
@@ -120,9 +124,10 @@ export async function audit(input, options = {}, onProgress = () => {}) {
     pagesIndexable: ctx.indexable.length,
     sitemapUrls: raw.sitemap.urls.size,
     score: sc.score,
-    groups: GROUPS.map((g) => ({ ...g, score: sc.byGroup[g.id] ?? 100, issues: results.filter((r) => r.findings.length && groupOf(r) === g.id).length })),
+    checks: sc.rules,
+    groups: GROUPS.map((g) => ({ ...g, score: sc.byGroup[g.id]?.score ?? 100, total: sc.byGroup[g.id]?.total ?? 0, passed: sc.byGroup[g.id]?.passed ?? 0, issues: results.filter((r) => r.findings.length && groupOf(r) === g.id).length })),
     summary: { error: 0, warning: 0, info: 0 },
-    ai: ctx.aiBots ? aiSummary(ctx, sc.ai, ctx.aiSignals) : null,
+    ai: ctx.aiBots ? aiSummary(ctx, sc.ai, sc.aiRules, ctx.aiSignals) : null,
     rules: [],
     passed: [],
     site: {
@@ -134,12 +139,13 @@ export async function audit(input, options = {}, onProgress = () => {}) {
       canonical: home ? canonicalOf(home) : null,
     },
     stats: siteStats(ctx, results),
+    psi: psi?.map(({ strategy, error, scores, lab, field, origin }) => ({ strategy, error: error ?? null, scores: scores ?? null, lab: lab ?? null, field: field ?? origin ?? null, fieldScope: field ? "url" : origin ? "origin" : null })) ?? null,
     pages: ctx.pages.map((p) => pageSummary(p, findingsByUrl, ctx, ilr)),
   };
   for (const r of results) {
     const { id, cat, sev, title, fix, doc, findings, heuristic } = r;
     if (!findings.length) {
-      report.passed.push({ id, title, group: groupOf(r) });
+      report.passed.push({ id, title, group: groupOf(r), sev, doc, heuristic: !!heuristic, na: sc.na.includes(id) });
       continue;
     }
     if (groupOf(r) !== "ai") report.summary[sev]++;

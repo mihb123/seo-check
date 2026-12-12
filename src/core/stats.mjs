@@ -47,6 +47,28 @@ export function linkRank(ctx, { damping = 0.85, rounds = 40 } = {}) {
   return new Map(nodes.map((p, i) => [p.url, Math.max(1, Math.round((pr[i] / max) * 100))]));
 }
 
+function dist(rows) {
+  const xs = rows.filter((r) => Number.isFinite(r.v)).sort((a, b) => a.v - b.v);
+  if (!xs.length) return null;
+  const at = (q) => xs[Math.min(xs.length - 1, Math.floor(q * xs.length))].v;
+  const sum = xs.reduce((n, r) => n + r.v, 0);
+  return { n: xs.length, avg: Math.round(sum / xs.length), median: at(0.5), p90: at(0.9), min: xs[0], max: xs[xs.length - 1], top: xs.slice(-5).reverse() };
+}
+
+export function perfStats(ctx) {
+  const ok = ctx.pages.filter((p) => p.status === 200 && !p.chain?.length && p.html);
+  const row = (key) => ok.map((p) => ({ url: p.url, v: p[key] }));
+  const enc = ok.filter((p) => p.headers?.["content-encoding"]).length;
+  return {
+    pages: ok.length,
+    ttfb: dist(row("ttfb")),
+    load: dist(row("ms")),
+    bytes: dist(row("bytes")),
+    compressed: enc,
+    slow: { over1s: ok.filter((p) => p.ms > 1000).length, over3s: ok.filter((p) => p.ms > 3000).length },
+  };
+}
+
 export function siteStats(ctx, results) {
   const sevByUrl = new Map();
   for (const r of results) for (const f of r.findings) {
@@ -98,5 +120,6 @@ export function siteStats(ctx, results) {
     inlinks,
     schema: { indexable: ctx.indexable.length, withSchema, types: [...types].sort((a, b) => b[1] - a[1]).map(([type, count]) => ({ type, count })) },
     assets,
+    perf: perfStats(ctx),
   };
 }

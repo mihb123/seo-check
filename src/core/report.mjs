@@ -37,30 +37,49 @@ export const groupOf = (r) => r.group ?? CAT_GROUP[r.cat] ?? "quality";
 
 const SITE_RULES = new Set(["http-https", "http-not-redirected", "host-duplicate", "soft-404", "robots-5xx", "robots-missing", "robots-no-sitemap", "robots-blocks-home", "robots-blocks-all", "robots-too-large", "robots-unsupported", "sitemap-missing", "canonical-variant", "url-case-duplicate", "site-name", "favicon", "hsts-missing", "cwv-field", "cwv-lab", "lighthouse-seo", "psi-error", "ai-google-blocked", "ai-chatgpt-blocked", "ai-perplexity-blocked", "ai-claude-blocked", "ai-copilot-blocked", "ai-bot-http-blocked", "ai-user-fetch-blocked", "org-missing"]);
 
+const POINTS = { error: 3, warning: 2, info: 1 };
+
 export function score(results, pageCount) {
-  let total = 0;
-  let ai = 0;
+  const acc = () => ({ max: 0, got: 0, total: 0, passed: 0 });
+  const main = acc();
+  const ai = acc();
   const groups = {};
-  const impact = {};
+  const lost = {};
+  const na = [];
   for (const r of results) {
-    if (!r.findings.length) continue;
-    const urls = new Set(r.findings.map((f) => f.url)).size;
-    const ratio = r.site || SITE_RULES.has(r.id) ? 1 : Math.min(1, urls / Math.max(1, pageCount));
-    const pen = SEV[r.sev].weight * (0.4 + 0.6 * ratio);
-    impact[r.id] = Math.round(pen * 10) / 10;
-    if (groupOf(r) === "ai") {
-      ai += pen;
+    const siteRule = r.site || SITE_RULES.has(r.id);
+    if (!r.findings.length && !siteRule && !pageCount) {
+      na.push({ id: r.id, ai: groupOf(r) === "ai" });
       continue;
     }
-    total += pen;
     const g = groupOf(r);
-    groups[g] = (groups[g] ?? 0) + pen;
+    const bucket = g === "ai" ? ai : main;
+    const gb = g === "ai" ? null : (groups[g] ??= acc());
+    const max = POINTS[r.sev] ?? 1;
+    let got = max;
+    if (r.findings.length) {
+      const urls = new Set(r.findings.map((f) => f.url)).size;
+      const ratio = siteRule ? 1 : Math.min(1, urls / Math.max(1, pageCount));
+      got = max * 0.5 * (1 - ratio);
+      lost[r.id] = { v: max - got, b: bucket };
+    }
+    for (const b of gb ? [bucket, gb] : [bucket]) {
+      b.max += max;
+      b.got += got;
+      b.total++;
+      if (!r.findings.length) b.passed++;
+    }
   }
+  const pct = (b) => (b.max ? Math.round((b.got / b.max) * 100) : 100);
+  const counts = (b) => ({ total: b.total, passed: b.passed, failed: b.total - b.passed });
   return {
-    score: Math.max(0, Math.round(100 - total)),
-    ai: Math.max(0, Math.round(100 - ai * 2)),
-    byGroup: Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, Math.max(0, Math.round(100 - v * 3))])),
-    impact,
+    score: pct(main),
+    ai: pct(ai),
+    rules: { ...counts(main), na: na.filter((x) => !x.ai).length },
+    aiRules: { ...counts(ai), na: na.filter((x) => x.ai).length },
+    na: na.map((x) => x.id),
+    byGroup: Object.fromEntries(Object.entries(groups).map(([k, b]) => [k, { score: pct(b), ...counts(b) }])),
+    impact: Object.fromEntries(Object.entries(lost).map(([id, { v, b }]) => [id, Math.round((v / Math.max(1, b.max)) * 1000) / 10])),
   };
 }
 
@@ -75,6 +94,7 @@ export function compare(report, baseline) {
   return {
     at: baseline.at,
     score: baseline.score,
+    rescored: (baseline.version ?? 1) < 3,
     delta: report.score - baseline.score,
     fixed: baseline.rules.filter((r) => !now.has(r.id)).map((r) => ({ id: r.id, title: r.title, sev: r.sev })),
     added: report.rules.filter((r) => !prev.has(r.id)).map((r) => ({ id: r.id, title: r.title, sev: r.sev })),
@@ -109,6 +129,32 @@ function aiMarkdown(report, limit) {
   return out;
 }
 
+const fmtMs = (n) => (n >= 1000 ? `${(n / 1000).toFixed(2)} s` : `${n} ms`);
+const fmtKb = (n) => `${Math.round(n / 1024)} KB`;
+
+export function perfLines(report) {
+  const pf = report.stats?.perf;
+  if (!pf?.load) return [];
+  const row = (label, d, f) => `${label}: TB ${f(d.avg)} · trung vị ${f(d.median)} · p90 ${f(d.p90)} · nhỏ nhất ${f(d.min.v)} · lớn nhất ${f(d.max.v)} (${d.max.url})`;
+  const out = [
+    `${pf.pages} trang HTML 200`,
+    row("Tải HTML", pf.load, fmtMs),
+    row("Phản hồi (TTFB)", pf.ttfb, fmtMs),
+    row("Dung lượng HTML", pf.bytes, fmtKb),
+    `Nén gzip/br: ${pf.compressed}/${pf.pages} trang · tải > 1 s: ${pf.slow.over1s} trang · > 3 s: ${pf.slow.over3s} trang`,
+  ];
+  for (const r of report.psi ?? []) {
+    if (r.error) out.push(`PageSpeed ${r.strategy}: lỗi — ${r.error}`);
+    else out.push(`PageSpeed ${r.strategy}: performance ${r.scores.performance} · LCP ${fmtMs(Math.round(r.lab.lcp ?? 0))} · CLS ${(r.lab.cls ?? 0).toFixed(2)} · TBT ${fmtMs(Math.round(r.lab.tbt ?? 0))}${r.field ? ` · CrUX ${Object.entries(r.field).map(([k, m]) => `${k} ${m.text}`).join(", ")}` : ""}`);
+  }
+  return out;
+}
+
+function perfMarkdown(report) {
+  const lines = perfLines(report);
+  return lines.length ? ["## Hiệu năng", "", ...lines.map((l) => `- ${l}`), ""] : [];
+}
+
 function statsMarkdown(report) {
   const st = report.stats;
   if (!st || report.pagesCrawled <= 1) return [];
@@ -135,13 +181,14 @@ export function toMarkdown(report, { limit = 20 } = {}) {
     `# seo-check — ${report.url}`,
     "",
     `- Thời điểm: ${report.at}`,
-    `- Điểm: **${report.score}/100** — ${s.error} lỗi, ${s.warning} cảnh báo, ${s.info} gợi ý`,
+    `- Điểm: **${report.score}/100** — đạt ${report.checks?.passed ?? report.passed.length}/${report.checks?.total ?? "?"} luật; chưa đạt: ${s.error} lỗi, ${s.warning} cảnh báo, ${s.info} gợi ý`,
     `- Đã crawl ${report.pagesCrawled} trang (${report.pagesIndexable} index được), sitemap ${report.sitemapUrls} URL`,
     "",
-    "| Nhóm | Điểm | Vấn đề |",
-    "|---|---|---|",
-    ...report.groups.map((g) => `| ${g.label} | ${g.score} | ${g.issues} |`),
+    "| Nhóm | Điểm | Luật đạt | Vấn đề |",
+    "|---|---|---|---|",
+    ...report.groups.map((g) => (g.total === 0 ? `| ${g.label} | — | không áp dụng | 0 |` : `| ${g.label} | ${g.score} | ${g.passed ?? "?"}/${g.total ?? "?"} | ${g.issues} |`)),
     "",
+    ...perfMarkdown(report),
     ...statsMarkdown(report),
     "## Việc cần làm (ưu tiên theo ảnh hưởng)",
     "",

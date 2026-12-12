@@ -46,7 +46,8 @@ Tuỳ chọn hay dùng: `--max-pages=150`, `--psi` (Core Web Vitals qua PageSpee
 - Tab **Tìm kiếm AI**: thẻ trạng thái từng nền tảng (Google AI Overviews/AI Mode, Gemini app, ChatGPT, Perplexity, Claude, Copilot) kèm việc cần làm, chỉ số nội dung (chữ trong HTML gốc, ngày/tác giả bài viết, Organization), bảng bot. Luật chỉ dựa trên tài liệu chính thức (`src/core/ai.mjs` → `AI_DOC`); không cộng vào điểm SEO Google. Không chấm llms.txt (Google: Search không dùng). Số lần AI trích dẫn cần dữ liệu ngoài, chưa có.
 - Web: nhập `cafef.vn` rồi Enter là kiểm (tự thêm https://); nút **Kiểm nhanh** cho các site đã kiểm và nút kiểm lại trong Lịch sử.
 
-- Mức: Lỗi (trọng số 10) › Cảnh báo (4) › Gợi ý (1); ảnh hưởng = trọng số × (0.4 + 0.6 × tỉ lệ trang dính). Điểm = 100 − Σ ảnh hưởng. Dải: ≥ 80 tốt, 40–79 cần cải thiện, < 40 kém.
+- Mỗi luật có phần điểm cố định theo mức: Lỗi 3, Cảnh báo 2, Gợi ý 1. Luật đạt được trọn phần; chưa đạt được `phần × 0.5 × (1 − tỉ lệ trang dính)` (luật cấp site: 0). Điểm = Σ được / Σ tối đa × 100, nhóm và Tìm kiếm AI tính y như vậy. Báo cáo ghi `checks` (đạt/tổng luật), mỗi luật chưa đạt có `impact` = số điểm cộng thêm nếu sửa. Không có trang HTML 200 nào (vd trang bắt đầu redirect ra host khác) thì luật theo trang là "không áp dụng", không tính. Dải: ≥ 80 tốt, 40–79 cần cải thiện, < 40 kém.
+- Tab **Tổng quan** (mặc định): luật đạt X/Y, việc cần làm ngay (xếp theo điểm cộng), thẻ từng nhóm kèm số liệu, hiệu năng chi tiết (tải HTML/TTFB/dung lượng: TB, trung vị, p90, nhỏ nhất, lớn nhất, trang chậm nhất; PageSpeed nếu bật).
 - Điểm là heuristic của tool, không phải số liệu Google. Luật nào Google không đưa ngưỡng thì ghi "heuristic" và để mức Gợi ý.
 - Không chấm những thứ Google nói không dùng: số từ tối thiểu, số/thứ tự heading, mật độ từ khoá, meta keywords, `priority`/`changefreq`, `rel=next/prev`, llms.txt.
 
