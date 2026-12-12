@@ -1,5 +1,5 @@
 import pc from "picocolors";
-import { band, SEV } from "../core/report.mjs";
+import { band, perfLines, SEV } from "../core/report.mjs";
 
 const SEV_COLOR = { error: pc.red, warning: pc.yellow, info: pc.cyan };
 const ICON = { error: "✗", warning: "!", info: "·" };
@@ -17,15 +17,19 @@ export function header(report, cmp) {
   const s = report.summary;
   const lines = [
     `${pc.bold("seo-check")} ${report.url} ${pc.dim(`— ${report.pagesCrawled} trang crawl, ${report.pagesIndexable} index được, sitemap ${report.sitemapUrls} URL, ${(report.ms / 1000).toFixed(1)}s`)}`,
-    `${pc.bold("Điểm")} ${scoreText(report.score)}/100 ${bar(report.score)}${cmp ? pc.dim(` ${cmp.delta >= 0 ? "+" : ""}${cmp.delta} so với ${cmp.at.slice(0, 10)}`) : ""}  ${pc.red(`${s.error} lỗi`)} · ${pc.yellow(`${s.warning} cảnh báo`)} · ${pc.cyan(`${s.info} gợi ý`)}`,
+    `${pc.bold("Điểm")} ${scoreText(report.score)}/100 ${bar(report.score)}${cmp ? pc.dim(` ${cmp.delta >= 0 ? "+" : ""}${cmp.delta} so với ${cmp.at.slice(0, 10)}${cmp.rescored ? " (cách tính điểm đã đổi)" : ""}`) : ""}  ${report.checks ? `${pc.green(`đạt ${report.checks.passed}/${report.checks.total} luật`)} · ` : ""}${pc.red(`${s.error} lỗi`)} · ${pc.yellow(`${s.warning} cảnh báo`)} · ${pc.cyan(`${s.info} gợi ý`)}`,
     "",
   ];
-  for (const g of report.groups) lines.push(`  ${g.label.padEnd(24)} ${bar(g.score, 12)} ${scoreText(g.score).padStart(3)} ${g.issues ? pc.dim(`${g.issues} vấn đề`) : pc.dim("ổn")}`);
+  for (const g of report.groups) {
+    if (g.total === 0) lines.push(`  ${g.label.padEnd(24)} ${pc.dim(`${"░".repeat(12)}   — không áp dụng (không có trang HTML để kiểm)`)}`);
+    else lines.push(`  ${g.label.padEnd(24)} ${bar(g.score, 12)} ${scoreText(g.score).padStart(3)} ${pc.dim(`${g.total != null ? `đạt ${g.passed}/${g.total} luật · ` : ""}${g.issues ? `${g.issues} vấn đề` : "ổn"}`)}`);
+  }
+  if (report.checks?.na) lines.push(pc.dim(`  ${report.checks.na} luật theo trang không áp dụng: không có trang HTML 200 nào để kiểm (trang bắt đầu redirect ra ngoài?).`));
   return lines.join("\n");
 }
 
 export function ruleBlock(r, limit = 5) {
-  const lines = [`${sevTag(r.sev)} ${pc.bold(r.title)} ${pc.dim(`[${r.id}] — ${r.count}${r.heuristic ? " · heuristic" : ""}`)}`];
+  const lines = [`${sevTag(r.sev)} ${pc.bold(r.title)} ${pc.dim(`[${r.id}] — ${r.count} chỗ${r.impact ? ` · +${r.impact} điểm nếu sửa` : ""}${r.heuristic ? " · heuristic" : ""}`)}`];
   for (const f of r.findings.slice(0, limit)) lines.push(`    ${f.url}${f.detail ? pc.dim(` — ${f.detail}`) : ""}`);
   if (r.count > limit) lines.push(pc.dim(`    … +${r.count - limit}`));
   lines.push(`    ${pc.green("Sửa:")} ${r.fix}`, `    ${pc.dim(r.doc)}`);
@@ -47,6 +51,8 @@ export function statsBlock(report) {
     `  Structured data ${st.schema.withSchema}/${st.schema.indexable} trang index được${st.schema.types.length ? pc.dim(` — ${st.schema.types.slice(0, 6).map((t) => `${t.type} ${t.count}`).join(", ")}`) : ""}`,
     `  Ảnh/CSS/JS      ${st.assets.checked} đã kiểm, ${st.assets.broken ? pc.red(`${st.assets.broken} lỗi`) : "0 lỗi"}`,
   ];
+  const perf = perfLines(report);
+  if (perf.length) lines.push(pc.bold("Hiệu năng"), ...perf.map((l) => `  ${l}`));
   if (top.length) lines.push(`  Link Rank cao   ${top.map((p) => `${new URL(p.url).pathname} ${p.ilr}`).join(" · ")}`);
   return lines.join("\n");
 }

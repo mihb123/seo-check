@@ -1,12 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon, RotateCwIcon, TrendingDownIcon, TrendingUpIcon } from "@/components/icons";
-import { ScoreBar, ScoreRing } from "@/components/score-ring";
-import { SeverityBadge } from "@/components/severity";
+import {
+  ArrowLeftIcon,
+  ChartColumnIcon,
+  CheckCircle2Icon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FilesIcon,
+  FileTextIcon,
+  GitCompareArrowsIcon,
+  GlobeIcon,
+  HistoryIcon,
+  LayoutDashboardIcon,
+  ListTodoIcon,
+  RotateCwIcon,
+  SparklesIcon,
+  TrendingDownIcon,
+  TrendingUpIcon,
+} from "@/components/icons";
+import { ScoreRing } from "@/components/score-ring";
+import { SEV_LABEL } from "@/components/severity";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchReport, markdownUrl, type AuditResult } from "@/lib/api";
-import { formatBytes, formatDateTime, formatMs, formatNumber, shortUrl } from "@/lib/format";
+import { formatDateTime, formatMs, formatNumber, shortUrl } from "@/lib/format";
 import { navigate, useQueryState } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { HistoryList } from "@/components/history-list";
@@ -15,12 +32,16 @@ import { PagesTable } from "./pages-table";
 import { SiteInfo } from "./site-info";
 import { StatsView } from "./stats-view";
 import { AiView } from "./ai-view";
+import { Overview } from "./overview";
 import { TaskList } from "./task-list";
 
-function median(xs: number[]) {
-  if (!xs.length) return 0;
-  const s = xs.slice().sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)];
+const TRIGGER =
+  "h-full flex-none gap-2 rounded-none px-3 text-muted-foreground hover:text-foreground data-active:font-semibold data-active:text-foreground group-data-horizontal/tabs:after:bottom-0 after:rounded-full after:bg-primary pointer-coarse:px-4";
+
+const SEV_CHIP = { error: "bg-danger-soft text-danger", warning: "bg-warning-soft text-warning", info: "bg-info-soft text-info" } as const;
+
+function Count({ n, tone }: { n: number; tone?: "danger" }) {
+  return <span className={cn("rounded-full px-1.5 py-px text-xs font-medium tabular-nums", tone === "danger" ? "bg-danger-soft text-danger" : "bg-muted text-muted-foreground")}>{n}</span>;
 }
 
 function download(name: string, text: string, type: string) {
@@ -34,12 +55,13 @@ function download(name: string, text: string, type: string) {
 export function ReportView({ host, id, cached }: { host: string; id: string; cached: AuditResult | null }) {
   const [data, setData] = useState<AuditResult | null>(cached);
   const [error, setError] = useState("");
-  const [tab, setTab] = useQueryState("tab", "tasks");
+  const [tab, setTab] = useQueryState("tab", "overview");
   const [group, setGroup] = useQueryState("group", "all");
   const [sev, setSev] = useQueryState("sev", "all");
   const [open, setOpen] = useQueryState("page", "");
   const [, setShow] = useQueryState("show", "all");
   const [aiSev, setAiSev] = useQueryState("aisev", "all");
+  const [focus, setFocus] = useQueryState("rule", "");
 
   useEffect(() => {
     if (cached) return;
@@ -73,10 +95,7 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
     );
 
   const cmp = data?.compare;
-  const okPages = report.pages.filter((p) => p.status === 200);
   const mainRules = report.rules.filter((r) => r.group !== "ai");
-  const rules = group === "all" ? mainRules : mainRules.filter((r) => r.group === group);
-  const top = mainRules.slice(0, 3);
   const openPage = (url: string) => setOpen(url);
   const pageForSheet = open ? (report.pages.find((p) => p.url === open) ?? null) : null;
 
@@ -103,8 +122,8 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
         </div>
       </div>
 
-      <section className="flex flex-col gap-6 rounded-2xl border bg-surface p-5 sm:flex-row sm:items-center">
-        <ScoreRing score={report.score} />
+      <section className="flex flex-col gap-5 rounded-2xl border bg-surface p-5 sm:flex-row sm:items-center">
+        <ScoreRing score={report.score} size={104} />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">
@@ -118,11 +137,19 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-md bg-danger-soft px-2 py-0.5 text-danger">{report.summary.error} lỗi</span>
-            <span className="rounded-md bg-warning-soft px-2 py-0.5 text-warning">{report.summary.warning} cảnh báo</span>
-            <span className="rounded-md bg-info-soft px-2 py-0.5 text-info">{report.summary.info} gợi ý</span>
+            {report.checks && (
+              <button type="button" onClick={() => (setTab("tasks"), setGroup("all"), setSev("passed"))} className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 font-medium text-success hover:underline">
+                <CheckCircle2Icon className="size-3.5" aria-hidden />
+                Đạt {report.checks.passed}/{report.checks.total} luật
+              </button>
+            )}
+            {(["error", "warning", "info"] as const).map((k) => (
+              <button key={k} type="button" onClick={() => (setTab("tasks"), setGroup("all"), setSev(k))} className={cn("rounded-md px-2 py-0.5 hover:underline", SEV_CHIP[k])}>
+                {report.summary[k]} {SEV_LABEL[k].toLowerCase()}
+              </button>
+            ))}
             {report.ai && (
-              <button type="button" onClick={() => setTab("ai")} className="rounded-md border px-2 py-0.5 hover:bg-surface">
+              <button type="button" onClick={() => setTab("ai")} className="rounded-md border bg-background px-2 py-0.5 hover:bg-muted">
                 Tìm kiếm AI <span className="font-medium tabular-nums">{report.ai.score}</span>
               </button>
             )}
@@ -131,112 +158,85 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
                 {cmp.delta >= 0 ? <TrendingUpIcon className="size-3.5" aria-hidden /> : <TrendingDownIcon className="size-3.5" aria-hidden />}
                 {cmp.delta >= 0 ? "+" : ""}
                 {cmp.delta} so với {formatDateTime(cmp.at)}
+                {cmp.rescored && " (cách tính điểm đã đổi)"}
               </span>
             )}
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
-            <div>
-              <dt className="text-xs text-muted-foreground">Phản hồi (trung vị)</dt>
-              <dd className="tabular-nums">{formatMs(median(okPages.map((p) => p.ttfb)))}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">HTML (trung vị)</dt>
-              <dd className="tabular-nums">{formatBytes(median(okPages.map((p) => p.bytes)))}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Số từ (trung vị)</dt>
-              <dd className="tabular-nums">{formatNumber(median(okPages.map((p) => p.words)))}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Link nội bộ / trang</dt>
-              <dd className="tabular-nums">{median(okPages.map((p) => p.links?.internal ?? 0))}</dd>
-            </div>
-          </dl>
         </div>
       </section>
 
-      {top.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">Ưu tiên sửa trước</h2>
-          <ol className="grid gap-2 md:grid-cols-3">
-            {top.map((r, i) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => (setTab("tasks"), setGroup("all"), setSev(r.sev))}
-                  className="flex h-full w-full flex-col gap-2 rounded-xl border p-3 text-left text-sm hover:bg-surface"
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs text-subtle tabular-nums">{i + 1}</span>
-                    <SeverityBadge sev={r.sev} />
-                  </span>
-                  <span className="font-medium">{r.title}</span>
-                  <span className="text-xs text-muted-foreground">{r.count} chỗ</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      <section className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        {report.groups.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            onClick={() => (setTab("tasks"), setGroup(group === g.id ? "all" : g.id))}
-            aria-pressed={group === g.id}
-            className={cn("flex flex-col gap-2 rounded-xl border p-3 text-left transition-colors hover:bg-surface", group === g.id && "border-primary bg-surface")}
-            title={g.hint}
-          >
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="truncate text-sm font-medium">{g.label}</span>
-              <span className="text-lg font-semibold tabular-nums">{g.score}</span>
-            </span>
-            <ScoreBar score={g.score} />
-            <span className="text-xs text-muted-foreground">{g.issues ? `${g.issues} vấn đề` : "Ổn"}</span>
-          </button>
-        ))}
-      </section>
-
-      <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="tasks">Việc cần làm ({rules.length})</TabsTrigger>
-          <TabsTrigger value="pages">Trang ({report.pages.length})</TabsTrigger>
-          {report.ai && <TabsTrigger value="ai">Tìm kiếm AI</TabsTrigger>}
-          <TabsTrigger value="stats">Chỉ số</TabsTrigger>
-          <TabsTrigger value="site">Website</TabsTrigger>
-          {cmp && <TabsTrigger value="compare">So sánh</TabsTrigger>}
-          <TabsTrigger value="history">Lịch sử</TabsTrigger>
-        </TabsList>
-        <TabsContent value="tasks" className="mt-4">
-          {group !== "all" && (
-            <div className="mb-3 flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Nhóm:</span>
-              <span className="font-medium">{report.groups.find((g) => g.id === group)?.label}</span>
-              <Button type="button" variant="ghost" size="xs" onClick={() => setGroup("all")}>
-                Bỏ lọc
-              </Button>
-            </div>
-          )}
-          <TaskList rules={rules} sev={sev} onSev={setSev} onOpenPage={openPage} />
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-0">
+        <div className="sticky top-14 z-20 -mx-4 border-b bg-background/95 px-4 backdrop-blur">
+          <TabsList variant="line" className="w-full justify-start gap-1 overflow-x-auto p-0 group-data-horizontal/tabs:h-12">
+            <TabsTrigger value="overview" className={TRIGGER}>
+              <LayoutDashboardIcon aria-hidden />
+              Tổng quan
+            </TabsTrigger>
+            <TabsTrigger value="tasks" className={TRIGGER}>
+              <ListTodoIcon aria-hidden />
+              Việc cần làm
+              <Count n={mainRules.length} tone={report.summary.error ? "danger" : undefined} />
+            </TabsTrigger>
+            <TabsTrigger value="pages" className={TRIGGER}>
+              <FilesIcon aria-hidden />
+              Trang
+              <Count n={report.pages.length} />
+            </TabsTrigger>
+            {report.ai && (
+              <TabsTrigger value="ai" className={TRIGGER}>
+                <SparklesIcon aria-hidden />
+                Tìm kiếm AI
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="stats" className={TRIGGER}>
+              <ChartColumnIcon aria-hidden />
+              Chỉ số
+            </TabsTrigger>
+            <TabsTrigger value="site" className={TRIGGER}>
+              <GlobeIcon aria-hidden />
+              Website
+            </TabsTrigger>
+            {cmp && (
+              <TabsTrigger value="compare" className={TRIGGER}>
+                <GitCompareArrowsIcon aria-hidden />
+                So sánh
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="history" className={TRIGGER}>
+              <HistoryIcon aria-hidden />
+              Lịch sử
+            </TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="overview" className="mt-6">
+          <Overview
+            report={report}
+            onRule={(r) => (setTab("tasks"), setGroup("all"), setSev(r.sev), setFocus(r.id))}
+            onGroup={(g) => (setTab("tasks"), setGroup(g), setSev("all"), setFocus(""))}
+            onTasks={() => (setTab("tasks"), setGroup("all"), setSev("all"), setFocus(""))}
+            onPassed={() => (setTab("tasks"), setGroup("all"), setSev("passed"), setFocus(""))}
+            onOpenPage={openPage}
+          />
         </TabsContent>
-        <TabsContent value="pages" className="mt-4">
+        <TabsContent value="tasks" className="mt-6">
+          <TaskList rules={mainRules} sev={sev} onSev={(v) => (setSev(v), setFocus(""))} onOpenPage={openPage} passed={report.passed.filter((r) => r.group !== "ai")} groups={report.groups} group={group} onGroup={(g) => (setGroup(g), setFocus(""))} focus={focus} />
+        </TabsContent>
+        <TabsContent value="pages" className="mt-6">
           <PagesTable pages={report.pages} onOpen={openPage} />
         </TabsContent>
         {report.ai && (
-          <TabsContent value="ai" className="mt-4">
+          <TabsContent value="ai" className="mt-6">
             <AiView ai={report.ai} rules={report.rules.filter((r) => r.group === "ai")} sev={aiSev} onSev={setAiSev} onOpenPage={openPage} />
           </TabsContent>
         )}
-        <TabsContent value="stats" className="mt-4">
+        <TabsContent value="stats" className="mt-6">
           <StatsView report={report} onFilterPages={(f) => (setShow(f), setTab("pages"))} onOpenPage={openPage} />
         </TabsContent>
-        <TabsContent value="site" className="mt-4">
+        <TabsContent value="site" className="mt-6">
           <SiteInfo report={report} />
         </TabsContent>
         {cmp && (
-          <TabsContent value="compare" className="mt-4">
+          <TabsContent value="compare" className="mt-6">
             <div className="grid gap-4 text-sm md:grid-cols-3">
               {[
                 { title: `Đã hết (${cmp.fixed.length})`, items: cmp.fixed.map((f) => f.title), cls: "text-success" },
@@ -259,7 +259,7 @@ export function ReportView({ host, id, cached }: { host: string; id: string; cac
             </div>
           </TabsContent>
         )}
-        <TabsContent value="history" className="mt-4">
+        <TabsContent value="history" className="mt-6">
           <HistoryList host={report.host} excludeId={id} />
         </TabsContent>
       </Tabs>

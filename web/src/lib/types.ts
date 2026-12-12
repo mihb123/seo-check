@@ -17,7 +17,19 @@ export type Rule = {
   findings: Finding[];
 };
 
-export type Group = { id: string; label: string; hint: string; score: number; issues: number };
+export type Group = { id: string; label: string; hint: string; score: number; issues: number; total?: number; passed?: number };
+
+export type Checks = { total: number; passed: number; failed: number; na: number };
+
+export type PassedRule = { id: string; title: string; group: string; sev?: Severity; doc?: string; heuristic?: boolean; na?: boolean };
+
+export type Dist = { n: number; avg: number; median: number; p90: number; min: { url: string; v: number }; max: { url: string; v: number }; top: { url: string; v: number }[] };
+
+export type Perf = { pages: number; ttfb: Dist | null; load: Dist | null; bytes: Dist | null; compressed: number; slow: { over1s: number; over3s: number } };
+
+export type CwvMetric = { v: number; text: string; rating: "good" | "needs-improvement" | "poor" };
+
+export type PsiResult = { strategy: "mobile" | "desktop"; error: string | null; scores: Record<string, number> | null; lab: { lcp?: number; cls?: number; tbt?: number } | null; field: Record<string, CwvMetric> | null; fieldScope: "url" | "origin" | null };
 
 type SerpView = { titleShown: string; titleRate: Rate; descShown: string; descRate: Rate };
 type Limit = { fontSize: number; min: number; max: number };
@@ -42,6 +54,7 @@ export type PageSummary = {
   redirect: number[];
   depth: number | null;
   ttfb: number;
+  ms?: number;
   bytes: number;
   encoding: string | null;
   indexable: boolean;
@@ -102,6 +115,7 @@ export type AiContent = {
 
 export type AiReport = {
   score: number;
+  checks?: Checks;
   summary: Record<Severity, number>;
   bots: AiBot[];
   eligible: { indexable: number; google: number; copilot: number; dataNosnippet: number };
@@ -119,6 +133,7 @@ export type Stats = {
   inlinks: { label: string; count: number }[];
   schema: { indexable: number; withSchema: number; types: { type: string; count: number }[] };
   assets: { checked: number; broken: number };
+  perf?: Perf;
 };
 
 export type Report = {
@@ -132,10 +147,11 @@ export type Report = {
   pagesIndexable: number;
   sitemapUrls: number;
   score: number;
+  checks?: Checks;
   groups: Group[];
   summary: Record<Severity, number>;
   rules: Rule[];
-  passed: { id: string; title: string; group: string }[];
+  passed: PassedRule[];
   site: {
     robots: { status: number; sitemaps: string[] };
     sitemaps: { url: string; status: number; kind: string; count: number }[];
@@ -146,6 +162,7 @@ export type Report = {
   };
   stats?: Stats;
   ai?: AiReport | null;
+  psi?: PsiResult[] | null;
   pages: PageSummary[];
 };
 
@@ -153,6 +170,7 @@ export type Compare = {
   at: string;
   score: number;
   delta: number;
+  rescored?: boolean;
   fixed: { id: string; title: string; sev: Severity }[];
   added: { id: string; title: string; sev: Severity }[];
   changed: { id: string; title: string; from: number; to: number }[];
